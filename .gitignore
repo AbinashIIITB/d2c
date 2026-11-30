@@ -46,3 +46,5 @@ next-env.d.ts
 
 wording-cleanup-report*.json
 wording-cleanup-backup*.json
+
+/src/data/leads-store.local.json*

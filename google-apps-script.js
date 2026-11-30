@@ -1,178 +1,153 @@
-/**
- * Direct2Campus (D2C) — Two-Way Google Sheets Sync Script
- * 
- * INSTRUCTIONS TO INSTALL:
- * 1. Open your Google Sheet where leads are stored.
- * 2. In the top menu, click Extensions > Apps Script.
- * 3. Replace all existing code in Code.gs with this entire script.
- * 4. Click "Save" (disk icon).
- * 5. Click "Deploy" > "Manage deployments" (or "New deployment").
- * 6. Under "Who has access", select "Anyone".
- * 7. Click "Deploy" and copy the Web app URL.
- * 8. Paste that URL into .env.local as GOOGLE_SHEETS_WEBHOOK_URL.
- */
+// Paste this file into the Google Sheet's Apps Script project as Code.gs.
+// See docs/GOOGLE_SHEETS.md for deployment and Script Properties.
+const LEAD_COLUMNS = {
+  id: ["ID", "Lead ID"],
+  submittedAt: ["Submitted At", "Timestamp", "Date", "Created At"],
+  leadType: ["Lead Type", "Form Type", "Type"],
+  name: ["Student Name", "Name", "Full Name"],
+  phone: ["Phone", "Phone Number", "Mobile", "Mobile Number"],
+  email: ["Email", "Email Address"],
+  interestedCollege: ["Interested College", "College"],
+  message: ["Message"],
+  status: ["Status"],
+  notes: ["Counselor Notes", "Notes"],
+};
 
-// Headers row configuration
-var HEADERS = [
-  "ID",
-  "Submitted At",
-  "Lead Type",
-  "Student Name",
-  "Phone",
-  "Email",
-  "Interested College",
-  "Message",
-  "Status",
-  "Counselor Notes"
-];
-
-function getOrCreateSheet() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getActiveSheet();
-  
-  // Setup headers if sheet is empty
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(HEADERS);
-    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight("bold").setBackground("#f2f3ff");
-    sheet.setFrozenRows(1);
-  }
-  return sheet;
+function doGet() {
+  return jsonResponse({ success: false, error: "Use the authenticated POST endpoint." });
 }
 
-// 1. GET: Read all leads from Google Sheets (Sync Sheets -> Admin)
-function doGet(e) {
+function doPost(event) {
+  let request;
   try {
-    var sheet = getOrCreateSheet();
-    var lastRow = sheet.getLastRow();
-    
-    if (lastRow <= 1) {
-      return jsonResponse({ success: true, leads: [], total: 0 });
-    }
-    
-    var data = sheet.getRange(1, 1, lastRow, HEADERS.length).getValues();
-    var leads = [];
-    
-    // Loop through rows (skip header row 0)
-    for (var i = 1; i < data.length; i++) {
-      var row = data[i];
-      var name = row[3] || "";
-      var phone = row[4] ? String(row[4]) : "";
-      
-      // Only include non-empty rows
-      if (name || phone) {
-        var rawTimestamp = row[1];
-        var formattedTimestamp = "";
-        if (rawTimestamp instanceof Date) {
-          formattedTimestamp = Utilities.formatDate(rawTimestamp, "Asia/Kolkata", "dd MMM yyyy, hh:mm a");
-        } else if (rawTimestamp) {
-          formattedTimestamp = String(rawTimestamp).trim();
-        }
-
-        leads.push({
-          rowIndex: i + 1, // 1-based sheet row number for updates
-          id: row[0] || ("LEAD-" + (i + 1)),
-          created_at: formattedTimestamp || "Recent",
-          submittedAt: formattedTimestamp || "Recent",
-          leadType: row[2] || "Direct Inquiry",
-          name: name,
-          phone: phone,
-          email: row[5] || "",
-          interestedCollege: row[6] || "",
-          message: row[7] || "",
-          status: row[8] || "New",
-          notes: row[9] || ""
-        });
-      }
-    }
-    
-    // Return newest first
-    leads.reverse();
-    return jsonResponse({ success: true, leads: leads, total: leads.length });
-  } catch (err) {
-    return jsonResponse({ success: false, error: err.toString() });
+    request = JSON.parse(event.postData.contents);
+  } catch {
+    return jsonResponse({ success: false, error: "Invalid request." });
   }
-}
 
-// 2. POST: Handle Create, Update, and Delete (Sync Admin -> Sheets)
-function doPost(e) {
+  const settings = PropertiesService.getScriptProperties();
+  const secret = settings.getProperty("GOOGLE_SHEETS_WEBHOOK_SECRET");
+  if (!secret || !request || request.secret !== secret) {
+    return jsonResponse({ success: false, error: "Unauthorized." });
+  }
+  if (!["list", "create", "update", "delete"].includes(request.action)) {
+    return jsonResponse({ success: false, error: "Unknown action." });
+  }
+  if (request.action !== "list" && (typeof request.id !== "string" || !request.id.trim())) {
+    return jsonResponse({ success: false, error: "A lead ID is required." });
+  }
+
+  const lock = LockService.getScriptLock();
   try {
-    var sheet = getOrCreateSheet();
-    var payload = {};
-    
-    if (e.postData && e.postData.contents) {
-      payload = JSON.parse(e.postData.contents);
+    lock.waitLock(10000);
+    const { sheet, headerRow, columns, width } = openLeadsSheet(settings);
+    const rowCount = sheet.getLastRow() - headerRow;
+    const rows = rowCount > 0 ? sheet.getRange(headerRow + 1, 1, rowCount, width).getDisplayValues() : [];
+    const rowOffset = rows.findIndex((row) => row[columns.id - 1].trim() === request.id);
+
+    if (request.action === "list") {
+      const leads = [];
+      const seenIds = new Set();
+      rows.forEach((row, index) => {
+        if (!row[columns.name - 1] && !row[columns.phone - 1]) return;
+        const rowNumber = headerRow + 1 + index;
+        const lead = {};
+        Object.keys(columns).forEach((key) => { lead[key] = row[columns[key] - 1]; });
+        lead.id = lead.id.trim();
+        if (!lead.id || seenIds.has(lead.id)) {
+          lead.id = "sheet_" + Utilities.getUuid();
+          sheet.getRange(rowNumber, columns.id).setValue(lead.id);
+        }
+        seenIds.add(lead.id);
+        lead.status = lead.status || "New";
+        leads.push(lead);
+      });
+      return jsonResponse({ success: true, leads: leads.reverse() });
     }
-    
-    var action = payload.action || "create";
-    
-    // --- ACTION A: UPDATE ROW FROM ADMIN ---
-    if (action === "update") {
-      var rowIndex = parseInt(payload.rowIndex, 10);
-      
-      // If rowIndex is provided and valid
-      if (rowIndex && rowIndex > 1 && rowIndex <= sheet.getLastRow()) {
-        if (payload.status !== undefined) {
-          sheet.getRange(rowIndex, 9).setValue(payload.status);
-        }
-        if (payload.notes !== undefined) {
-          sheet.getRange(rowIndex, 10).setValue(payload.notes);
-        }
-        if (payload.interestedCollege !== undefined) {
-          sheet.getRange(rowIndex, 7).setValue(payload.interestedCollege);
-        }
-        return jsonResponse({ success: true, message: "Row updated in Google Sheets", rowIndex: rowIndex });
+
+    if (request.action === "create") {
+      if (rowOffset < 0) {
+        const row = Array(width).fill("");
+        Object.keys(columns).forEach((key) => { row[columns[key] - 1] = cellText(request[key]); });
+        sheet.appendRow(row);
       }
-      
-      // Fallback: search by ID
-      if (payload.id) {
-        var data = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
-        for (var r = 1; r < data.length; r++) {
-          if (String(data[r][0]) === String(payload.id)) {
-            var targetRow = r + 1;
-            if (payload.status !== undefined) sheet.getRange(targetRow, 9).setValue(payload.status);
-            if (payload.notes !== undefined) sheet.getRange(targetRow, 10).setValue(payload.notes);
-            return jsonResponse({ success: true, message: "Row updated by ID", rowIndex: targetRow });
-          }
-        }
-      }
-      return jsonResponse({ success: false, error: "Row not found for update" });
+      return jsonResponse({ success: true });
     }
-    
-    // --- ACTION B: DELETE ROW FROM ADMIN ---
-    if (action === "delete") {
-      var deleteRowIndex = parseInt(payload.rowIndex, 10);
-      if (deleteRowIndex && deleteRowIndex > 1 && deleteRowIndex <= sheet.getLastRow()) {
-        sheet.deleteRow(deleteRowIndex);
-        return jsonResponse({ success: true, message: "Row deleted from Google Sheets" });
-      }
-      return jsonResponse({ success: false, error: "Invalid row index for deletion" });
+
+    if (rowOffset < 0) return jsonResponse({ success: true, found: false });
+
+    const rowNumber = headerRow + 1 + rowOffset;
+    if (request.action === "delete") {
+      sheet.deleteRow(rowNumber);
+    } else {
+      ["status", "notes"].forEach((field) => {
+        if (typeof request[field] === "string") {
+          sheet.getRange(rowNumber, columns[field]).setValue(cellText(request[field]));
+        }
+      });
     }
-    
-    // --- ACTION C: CREATE NEW LEAD (Default from public site forms) ---
-    var timestamp = payload.submittedAt || Utilities.formatDate(new Date(), "Asia/Kolkata", "dd-MM-yyyy hh:mm a");
-    var leadId = "L-" + Utilities.formatDate(new Date(), "Asia/Kolkata", "yyMMdd-HHmmss");
-    
-    sheet.appendRow([
-      leadId,
-      timestamp,
-      payload.leadType || "Direct Admission",
-      payload.name || "",
-      payload.phone ? String(payload.phone) : "",
-      payload.email || "",
-      payload.interestedCollege || "",
-      payload.message || "",
-      payload.status || "New",
-      payload.notes || ""
-    ]);
-    
-    return jsonResponse({ success: true, message: "Lead captured successfully", id: leadId });
-    
-  } catch (err) {
-    return jsonResponse({ success: false, error: err.toString() });
+    return jsonResponse({ success: true, found: true });
+  } catch (error) {
+    return jsonResponse({ success: false, error: error.message });
+  } finally {
+    if (lock.hasLock()) {
+      try {
+        SpreadsheetApp.flush();
+      } finally {
+        lock.releaseLock();
+      }
+    }
   }
 }
 
-function jsonResponse(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
+function openLeadsSheet(settings) {
+  const spreadsheetId = settings.getProperty("SPREADSHEET_ID");
+  if (!spreadsheetId) throw new Error("Set the SPREADSHEET_ID script property.");
+  const tabName = settings.getProperty("LEADS_SHEET_NAME") || "Leads";
+  const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  const sheet = spreadsheet.getSheetByName(tabName);
+  if (!sheet) throw new Error("The configured leads tab was not found.");
+
+  const keys = Object.keys(LEAD_COLUMNS);
+  if (!sheet.getLastRow()) sheet.appendRow(keys.map((key) => LEAD_COLUMNS[key][0]));
+
+  let width = sheet.getLastColumn();
+  const headerCandidates = sheet.getRange(1, 1, Math.min(2, sheet.getLastRow()), width).getDisplayValues();
+  const aliases = {};
+  keys.forEach((key) => { aliases[key] = LEAD_COLUMNS[key].map(normalizeHeader); });
+
+  const headerIndex = headerCandidates.findIndex((row) => {
+    const labels = row.map(normalizeHeader);
+    return aliases.name.some((name) => labels.includes(name)) && aliases.phone.some((name) => labels.includes(name));
+  });
+  if (headerIndex < 0) throw new Error("Expected Name and Phone headers in row 1 or 2 of the leads tab.");
+
+  const labels = headerCandidates[headerIndex].map(normalizeHeader);
+  const headerRow = headerIndex + 1;
+  const columns = {};
+  keys.forEach((key) => {
+    const index = labels.findIndex((label) => aliases[key].includes(label));
+    if (index >= 0) {
+      columns[key] = index + 1;
+    } else {
+      if (width === sheet.getMaxColumns()) sheet.insertColumnAfter(width);
+      width += 1;
+      columns[key] = width;
+      sheet.getRange(headerRow, width).setValue(LEAD_COLUMNS[key][0]);
+    }
+  });
+  return { sheet, headerRow, columns, width };
+}
+
+function normalizeHeader(value) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function cellText(value) {
+  const text = String(value ?? "");
+  return /^[=+\-@'\s]/.test(text) ? "'" + text : text;
+}
+
+function jsonResponse(body) {
+  return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(ContentService.MimeType.JSON);
 }

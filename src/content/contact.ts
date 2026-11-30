@@ -11,6 +11,7 @@ export interface ContactContent {
     stats: HeroStat[];
   };
   logo: { image: string; alt: string };
+  popup: { enabled: boolean; delaySeconds: number };
   form: {
     heading: string;
     nameLabel: string;
@@ -51,6 +52,7 @@ export const defaults: ContactContent = {
     ],
   },
   logo: { image: '/logo-footer.png', alt: 'Direct2Campus' },
+  popup: { enabled: true, delaySeconds: 1.5 },
   form: {
     heading: 'Send us a message',
     nameLabel: 'Full Name',
@@ -118,6 +120,17 @@ export const definition: ContentDefinition<ContactContent> = {
           { key: 'submitIcon', label: 'Submit button icon', type: 'icon' },
           { key: 'sendingLabel', label: 'Sending text', type: 'text' },
           { key: 'successLabel', label: 'Success message', type: 'text' },
+        ] },
+      ],
+    },
+    {
+      id: 'popup',
+      title: 'Welcome popup',
+      description: 'Shows the contact form once per browser session on public pages, excluding Contact, Privacy, and Terms.',
+      fields: [
+        { key: 'popup', label: 'Welcome popup', type: 'group', fields: [
+          { key: 'enabled', label: 'Show the popup', type: 'boolean' },
+          { key: 'delaySeconds', label: 'Open after (seconds)', type: 'number' },
         ] },
       ],
     },

@@ -1,37 +1,31 @@
-import { NextResponse } from 'next/server';
-import { ADMIN_CREDENTIALS, createSession } from '@/lib/auth';
+import { NextResponse } from "next/server";
+import { adminCookieOptions, createSession, loginAdmin } from "@/lib/auth";
+import { clearAttempts, isRateLimited, recordFailedAttempt } from "@/lib/leads-lock";
 
 export async function POST(req: Request) {
+  const key = "admin-login:" + (req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown");
+  if (isRateLimited(key)) {
+    return NextResponse.json({ message: "Too many login attempts. Try again in 10 minutes." }, { status: 429 });
+  }
+
+  const body = await req.json().catch(() => null);
+  if (typeof body?.username !== "string" || typeof body?.password !== "string" ||
+      body.username.length > 254 || body.password.length > 200) {
+    return NextResponse.json({ message: "Invalid credentials." }, { status: 400 });
+  }
+
   try {
-    const { username, password } = await req.json();
-
-    let role = null;
-    if (username === ADMIN_CREDENTIALS.admin.username && password === ADMIN_CREDENTIALS.admin.password) {
-      role = ADMIN_CREDENTIALS.admin.role;
-    } else if (username === ADMIN_CREDENTIALS.editor.username && password === ADMIN_CREDENTIALS.editor.password) {
-      role = ADMIN_CREDENTIALS.editor.role;
+    const account = await loginAdmin(body.username.trim(), body.password);
+    if (!account) {
+      recordFailedAttempt(key);
+      return NextResponse.json({ message: "Invalid credentials." }, { status: 401 });
     }
 
-    if (!role) {
-      return NextResponse.json({ success: false, message: 'Invalid credentials' }, { status: 401 });
-    }
-
-    // Create session JWT
-    const token = await createSession(role);
-
-    const response = NextResponse.json({ success: true });
-    
-    // Set HTTP-only cookie
-    response.cookies.set('admin_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 // 24 hours
-    });
-
+    const response = NextResponse.json({ success: true, role: account.role });
+    response.cookies.set("admin_token", await createSession(account.role, account.member), adminCookieOptions);
+    clearAttempts(key);
     return response;
-  } catch (error) {
-    return NextResponse.json({ success: false, message: 'Login failed' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ message: "Login is unavailable. Check the server configuration." }, { status: 503 });
   }
 }

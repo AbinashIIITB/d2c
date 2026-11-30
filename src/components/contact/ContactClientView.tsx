@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import Image from "next/image";
-import { MapPin, Phone, Mail, Clock, Send } from "lucide-react";
+import { MapPin, Phone, Mail, Clock } from "lucide-react";
 import { AnimatedPatternBg } from "@/components/ui/AnimatedPatternBg";
 import { HeroBackground } from "@/components/ui/HeroBackground";
-import { trackLeadSubmission } from "@/lib/gtag";
+import { ContactForm } from "./ContactForm";
 import { CmsIcon } from "@/components/cms/CmsIcon";
 import { accentClass } from "@/content/listing-shared";
 import { defaults as contactDefaults, type ContactContent } from "@/content/contact";
@@ -19,46 +18,9 @@ const KNOWN_ICONS = {
   phone: Phone,
   mail: Mail,
   clock: Clock,
-  send: Send,
 };
 
 export function ContactClientView({ content = contactDefaults }: ContactClientViewProps) {
-  const [formData, setFormData] = useState({ name: "", email: "", phone: "", message: "" });
-  const [status, setStatus] = useState<"idle" | "submitting" | "success">("idle");
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setStatus("submitting");
-
-    try {
-      const response = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          formType: "Contact Us Page Form",
-          leadType: "Contact Us",
-          name: formData.name,
-          email: formData.email,
-          phone: formData.phone,
-          message: formData.message,
-        }),
-      });
-
-      if (!response.ok) throw new Error("Submission failed");
-
-      trackLeadSubmission({
-        formType: "Contact Us",
-      });
-
-      setStatus("success");
-      setFormData({ name: "", email: "", phone: "", message: "" });
-      setTimeout(() => setStatus("idle"), 5000);
-    } catch (error) {
-      console.error(error);
-      setStatus("idle");
-    }
-  };
-
   const { hero, logo, form, info } = content;
 
   return (
@@ -118,74 +80,7 @@ export function ContactClientView({ content = contactDefaults }: ContactClientVi
           {/* Contact Form */}
           <div className="lg:col-span-3 bg-white p-8 md:p-12 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-gray-100">
             <h2 className="text-2xl font-sora font-bold text-d2c-navy mb-8">{form.heading}</h2>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="grid md:grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-sm font-semibold text-d2c-navy mb-2">{form.nameLabel}</label>
-                  <input
-                    required
-                    type="text"
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-d2c-royal focus:ring-2 focus:ring-d2c-royal/20 outline-none transition-all"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder={form.namePlaceholder}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-d2c-navy mb-2">{form.phoneLabel}</label>
-                  <input
-                    required
-                    type="tel"
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-d2c-royal focus:ring-2 focus:ring-d2c-royal/20 outline-none transition-all"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder={form.phonePlaceholder}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-d2c-navy mb-2">{form.emailLabel}</label>
-                <input
-                  type="email"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-d2c-royal focus:ring-2 focus:ring-d2c-royal/20 outline-none transition-all"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder={form.emailPlaceholder}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-d2c-navy mb-2">{form.messageLabel}</label>
-                <textarea
-                  rows={4}
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-d2c-royal focus:ring-2 focus:ring-d2c-royal/20 outline-none transition-all resize-none"
-                  value={formData.message}
-                  onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                  placeholder={form.messagePlaceholder}
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={status === "submitting" || status === "success"}
-                className={`w-full py-4 rounded-xl font-bold flex items-center justify-center gap-2 transition-all ${
-                  status === "success"
-                    ? "bg-d2c-success text-white"
-                    : "bg-d2c-navy hover:bg-d2c-royal text-white shadow-lg focus:ring-4 focus:ring-d2c-royal/30"
-                }`}
-              >
-                {status === "submitting" ? (
-                  <span className="flex items-center gap-2">
-                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> {form.sendingLabel}
-                  </span>
-                ) : status === "success" ? (
-                  form.successLabel
-                ) : (
-                  <>
-                    <CmsIcon name={form.submitIcon} known={KNOWN_ICONS} fallback={Send} className="w-5 h-5" /> {form.submitLabel}
-                  </>
-                )}
-              </button>
-            </form>
+            <ContactForm form={form} />
           </div>
 
           {/* Contact Details */}

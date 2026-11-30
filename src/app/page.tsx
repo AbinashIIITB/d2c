@@ -7,7 +7,6 @@ import { FeaturedColleges } from "@/components/home/FeaturedColleges"
 import { MidPageContact } from "@/components/home/MidPageContact"
 import { TestimonialsSection } from "@/components/home/TestimonialsSection"
 import { CTASection } from "@/components/home/CTASection"
-import { WelcomeLeadModal } from "@/components/home/WelcomeLeadModal"
 import { AnnouncementTicker } from "@/components/home/AnnouncementTicker"
 import { getContent } from "@/lib/cms/content"
 import { buildMetadata, JsonLd } from "@/lib/cms/seo"
@@ -43,9 +42,6 @@ export default async function Home() {
       <MidPageContact content={home.contact} />
       <TestimonialsSection content={testimonials} />
       <CTASection content={home.cta} />
-
-      {/* Welcome Lead Popup Modal (configurable, off by default) */}
-      <WelcomeLeadModal config={home.welcomeModal} />
     </main>
   );
 }
