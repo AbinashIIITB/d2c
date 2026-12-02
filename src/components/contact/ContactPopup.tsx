@@ -6,7 +6,8 @@ import { X } from "lucide-react";
 import { ContactForm } from "./ContactForm";
 import type { ContactContent } from "@/content/contact";
 
-const SESSION_KEY = "d2c_contact_popup_seen";
+// Client-side navigation can remount the popup. A full reload resets this flag.
+let shownOnThisLoad = false;
 
 export function ContactPopup({ form, settings }: {
   form: ContactContent["form"];
@@ -16,20 +17,11 @@ export function ContactPopup({ form, settings }: {
   const delay = Number.isFinite(settings.delaySeconds) ? Math.max(0, settings.delaySeconds) : 1.5;
 
   useEffect(() => {
-    if (!settings.enabled) return;
-    try {
-      if (sessionStorage.getItem(SESSION_KEY)) return;
-    } catch {
-      // The component still works when browser storage is blocked.
-    }
+    if (!settings.enabled || shownOnThisLoad) return;
 
     const timer = window.setTimeout(() => {
+      shownOnThisLoad = true;
       setOpen(true);
-      try {
-        sessionStorage.setItem(SESSION_KEY, "true");
-      } catch {
-        // The dialog remains usable for this page.
-      }
     }, delay * 1000);
     return () => window.clearTimeout(timer);
   }, [settings.enabled, delay]);

@@ -126,7 +126,7 @@ export const definition: ContentDefinition<ContactContent> = {
     {
       id: 'popup',
       title: 'Welcome popup',
-      description: 'Shows the contact form once per browser session on public pages, excluding Contact, Privacy, and Terms.',
+      description: 'Shows the contact form once per full page load, including refreshes, on public pages outside Contact, Privacy, and Terms.',
       fields: [
         { key: 'popup', label: 'Welcome popup', type: 'group', fields: [
           { key: 'enabled', label: 'Show the popup', type: 'boolean' },
