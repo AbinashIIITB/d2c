@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { checkAdminAuth } from '@/lib/auth';
-import { fetchFromGoogleSheet, fetchFromAppsScript } from '@/lib/google-sheets';
+import { isGoogleSheetsConfigured, fetchFromAppsScript, type SheetLead } from '@/lib/google-sheets';
 import blogPosts from '@/data/blog.json';
 
 export async function GET() {
@@ -20,16 +20,13 @@ export async function GET() {
       .from('exams')
       .select('id, name, slug, tags, logo_url');
 
-    // 2. Fetch live leads (Google Sheets or Apps Script)
-    const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL || '';
-    const sheetId = process.env.GOOGLE_SHEET_ID || '';
-    let leads: any[] = [];
-
-    if (webhookUrl) {
-      leads = await fetchFromAppsScript(webhookUrl);
-    }
-    if (leads.length === 0 && sheetId) {
-      leads = await fetchFromGoogleSheet(sheetId);
+    let leads: SheetLead[] = [];
+    if (session.role === 'SUPER_ADMIN' && isGoogleSheetsConfigured()) {
+      try {
+        leads = await fetchFromAppsScript();
+      } catch {
+        console.warn("Google Sheets lead metrics are unavailable.");
+      }
     }
 
     // 3. Compute Real GEO Distribution

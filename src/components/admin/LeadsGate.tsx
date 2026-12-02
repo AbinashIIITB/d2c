@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Lock, LockOpen, ShieldCheck, Loader2 } from 'lucide-react';
 
-type Status = { configured: boolean; unlocked: boolean };
+type Status = { configured?: boolean; unlocked?: boolean; requiresPassword?: boolean; error?: string };
 
 /** Asks for the separate Leads password before rendering the Leads screen. */
 export function LeadsGate({ children }: { children: ReactNode }) {
@@ -15,9 +15,10 @@ export function LeadsGate({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/leads/unlock', { cache: 'no-store' });
-      setStatus(res.ok ? await res.json() : { configured: true, unlocked: false });
+      const data = await res.json();
+      setStatus(res.ok ? data : { error: data.error || 'Sign in again to open Leads.' });
     } catch {
-      setStatus({ configured: true, unlocked: false });
+      setStatus({ error: 'Could not check Leads access. Reload the page to try again.' });
     }
   }, []);
 
@@ -59,17 +60,21 @@ export function LeadsGate({ children }: { children: ReactNode }) {
     );
   }
 
+  if (status.error) {
+    return <p role="alert" className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-700">{status.error}</p>;
+  }
+
   if (status.unlocked) {
     return (
       <>
-        <div className="mb-4 flex items-center justify-end">
+        {status.requiresPassword && <div className="mb-4 flex items-center justify-end">
           <button
             onClick={lock}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 hover:border-purple-300 hover:text-purple-700"
           >
             <LockOpen className="h-3.5 w-3.5" /> Lock leads
           </button>
-        </div>
+        </div>}
         {children}
       </>
     );

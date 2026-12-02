@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { checkAdminAuth } from '@/lib/auth';
+import { getAdminUser } from '@/lib/auth';
 import {
   LEADS_COOKIE,
   LEADS_COOKIE_PATH,
@@ -21,13 +21,22 @@ function clientIp(req: Request): string {
 
 // GET: is the Leads section unlocked for this browser?
 export async function GET() {
-  if (!(await checkAdminAuth())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  return NextResponse.json({ configured: isLeadsPasswordConfigured(), unlocked: await checkLeadsUnlocked() });
+  const user = await getAdminUser();
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (user.role === 'EDITOR') return NextResponse.json({ error: 'This account has website content access. Ask an owner for Leads access.' }, { status: 403 });
+  const requiresPassword = !user.id;
+  return NextResponse.json({
+    configured: isLeadsPasswordConfigured(),
+    unlocked: !requiresPassword || await checkLeadsUnlocked(),
+    requiresPassword,
+  });
 }
 
 // POST { password }: unlock Leads for LEADS_UNLOCK_HOURS.
 export async function POST(req: Request) {
-  if (!(await checkAdminAuth())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const user = await getAdminUser();
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (user.role !== 'SUPER_ADMIN' || user.id) return NextResponse.json({ error: 'This login does not use the Leads password.' }, { status: 403 });
   if (!isLeadsPasswordConfigured()) {
     return NextResponse.json(
       { error: 'The Leads password is not set up yet. Add LEADS_PASSWORD to the server environment.' },

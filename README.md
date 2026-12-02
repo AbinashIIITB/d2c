@@ -22,6 +22,9 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Learn More
 
+- [CMS and publishing setup](docs/CMS.md)
+- [Google Sheets sync, Apps Script, and team access](docs/GOOGLE_SHEETS.md)
+
 To learn more about Next.js, take a look at the following resources:
 
 - [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.

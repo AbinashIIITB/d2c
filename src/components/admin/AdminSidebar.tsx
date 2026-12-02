@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { PageSwitcher } from '@/components/admin/cms/PageSwitcher';
+import type { TeamRole } from '@/lib/team-types';
 import { 
   Home, 
   GraduationCap, 
@@ -37,10 +38,11 @@ const NAV_ITEMS: { href: string; label: string; icon: typeof Home; exact?: boole
   { href: '/admin/seo', label: 'SEO Studio', icon: Sparkles },
   { href: '/admin/media', label: 'Media library', icon: ImageIcon },
   { href: '/admin/leads', label: 'Leads', icon: Users },
+  { href: '/admin/team', label: 'Team access', icon: Users },
   { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
 ];
 
-export function AdminSidebar() {
+export function AdminSidebar({ role }: { role: TeamRole }) {
   const pathname = usePathname();
 
   const isActive = (item: typeof NAV_ITEMS[0]) => {
@@ -75,13 +77,17 @@ export function AdminSidebar() {
         </div>
       </div>
       
-      <div className="px-3 pt-4">
+      {role !== 'LEADS' && <div className="px-3 pt-4">
         <PageSwitcher variant="sidebar" hotkey={!/^\/admin\/content\/[^/]+/.test(pathname)} />
-      </div>
+      </div>}
 
       {/* Navigation */}
       <nav className="flex-1 py-6 px-3 space-y-1.5 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter((item) => {
+          if (role === 'LEADS') return item.href === '/admin/leads';
+          if (role === 'EDITOR') return item.href !== '/admin/team' && item.href !== '/admin/leads';
+          return true;
+        }).map((item) => {
           const active = isActive(item);
           const Icon = item.icon;
           return (

@@ -22,13 +22,13 @@ export default function AdminLogin() {
       });
 
       if (res.ok) {
-        // Full window location replace ensures cookie propagation across Next.js Server Components
-        window.location.href = '/admin';
+        const data = await res.json();
+        window.location.href = data.role === 'LEADS' ? '/admin/leads' : '/admin';
       } else {
         const data = await res.json();
         setError(data.message || 'Invalid credentials');
       }
-    } catch (err) {
+    } catch {
       setError('Something went wrong. Please try again.');
     } finally {
       setLoading(false);
@@ -48,20 +48,23 @@ export default function AdminLogin() {
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-sm font-semibold text-d2c-navy mb-2">Username</label>
+            <label htmlFor="admin-username" className="block text-sm font-semibold text-d2c-navy mb-2">Email or username</label>
             <input 
               type="text"
+              id="admin-username"
+              autoComplete="username"
               required
               value={username}
               onChange={e => setUsername(e.target.value)}
-              placeholder="Username"
               className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-d2c-royal focus:ring-2 focus:ring-d2c-royal/20 outline-none text-d2c-navy"
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-d2c-navy mb-2">Password</label>
+            <label htmlFor="admin-password" className="block text-sm font-semibold text-d2c-navy mb-2">Password</label>
             <input 
               type="password"
+              id="admin-password"
+              autoComplete="current-password"
               required
               value={password}
               onChange={e => setPassword(e.target.value)}

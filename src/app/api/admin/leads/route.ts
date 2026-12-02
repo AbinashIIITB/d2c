@@ -1,253 +1,221 @@
-import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
-import { checkAdminAuth } from '@/lib/auth';
-import { checkLeadsUnlocked } from '@/lib/leads-lock';
-import { 
-  fetchFromGoogleSheet, 
-  fetchFromAppsScript, 
-  updateGoogleSheetRow, 
-  deleteGoogleSheetRow 
-} from '@/lib/google-sheets';
-import { supabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
+import { NextResponse } from "next/server";
+import { getAdminUser } from "@/lib/auth";
+import { checkLeadsUnlocked } from "@/lib/leads-lock";
+import { callGoogleSheets, fetchFromAppsScript, isGoogleSheetsConfigured } from "@/lib/google-sheets";
+import { readLocalLeads, writeLocalLeads, type Lead } from "@/lib/local-leads";
+import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
+import { getTeamMember, listAssignedLeads, listTeamMembers, setLeadAssignee, TeamError } from "@/lib/team-store";
 
-const LEADS_FILE = path.join(process.cwd(), "src", "data", "leads-store.json");
-
-function getLocalLeads(): any[] {
-  try {
-    if (fs.existsSync(LEADS_FILE)) {
-      const raw = fs.readFileSync(LEADS_FILE, "utf-8");
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.leads)) return parsed.leads;
-    }
-  } catch (err) {
-    console.warn("Could not read local leads store:", err);
+async function leadsAccess() {
+  const user = await getAdminUser();
+  if (!user) return { denied: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  if (user.role === "EDITOR") return { denied: NextResponse.json({ error: "Leads access is required." }, { status: 403 }) };
+  if (!user.id && !(await checkLeadsUnlocked())) {
+    return { denied: NextResponse.json({ error: "LEADS_LOCKED" }, { status: 403 }) };
   }
-  return [];
+  return { user };
 }
 
-function updateLocalLead(id: string, updates: Partial<{ status: string; notes: string }>): boolean {
-  try {
-    if (fs.existsSync(LEADS_FILE)) {
-      const raw = fs.readFileSync(LEADS_FILE, "utf-8");
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.leads)) {
-        const idx = parsed.leads.findIndex((l: any) => String(l.id) === String(id));
-        if (idx >= 0) {
-          parsed.leads[idx] = { ...parsed.leads[idx], ...updates };
-          fs.writeFileSync(LEADS_FILE, JSON.stringify(parsed, null, 2), "utf-8");
-          return true;
-        }
-      }
-    }
-  } catch (err) {
-    console.warn("Error updating local lead:", err);
-  }
-  return false;
+async function readDatabaseLeads(id?: string): Promise<Lead[]> {
+  if (!isSupabaseConfigured) return [];
+  let query = supabaseAdmin.from("leads").select("*").order("created_at", { ascending: false });
+  if (id) query = query.eq("id", id);
+  const { data, error } = await query;
+  if (error) throw new Error("The lead database could not be read.");
+  return (data ?? []).map((lead) => ({
+    id: String(lead.id),
+    name: lead.name || "",
+    phone: lead.phone || "",
+    email: lead.email || "",
+    leadType: lead.lead_type || undefined,
+    interestedCollege: lead.interested_college || "",
+    message: lead.message || "",
+    status: lead.status || "New",
+    notes: lead.notes || "",
+    created_at: lead.created_at || undefined,
+    submittedAt: lead.created_at || undefined,
+  }));
 }
 
-function deleteLocalLead(id: string): boolean {
-  try {
-    if (fs.existsSync(LEADS_FILE)) {
-      const raw = fs.readFileSync(LEADS_FILE, "utf-8");
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.leads)) {
-        parsed.leads = parsed.leads.filter((l: any) => String(l.id) !== String(id));
-        fs.writeFileSync(LEADS_FILE, JSON.stringify(parsed, null, 2), "utf-8");
-        return true;
-      }
-    }
-  } catch (err) {
-    console.warn("Error deleting local lead:", err);
+export async function GET() {
+  const { user, denied } = await leadsAccess();
+  if (!user) return denied;
+  const isOwner = user.role === "SUPER_ADMIN";
+  const scopedMemberId = user.role === "LEADS" && user.leadsScope === "assigned" ? user.id : null;
+
+  const sheetsConfigured = isGoogleSheetsConfigured();
+  const [local, database, sheet, assignments, team] = await Promise.allSettled([
+    Promise.resolve().then(readLocalLeads),
+    readDatabaseLeads(),
+    sheetsConfigured ? fetchFromAppsScript() : Promise.resolve([]),
+    isSupabaseConfigured ? listAssignedLeads(scopedMemberId ?? undefined) : Promise.resolve(new Map<string, string>()),
+    isOwner && isSupabaseConfigured ? listTeamMembers() : Promise.resolve([]),
+  ] as const);
+
+  if (scopedMemberId && assignments.status === "rejected") {
+    return NextResponse.json({ error: "Could not check lead assignments." }, { status: 503 });
   }
-  return false;
+
+  const leads = new Map<string, Lead>();
+  const assigned = assignments.status === "fulfilled" ? assignments.value : new Map<string, string>();
+  for (const source of [local, database, sheet]) {
+    if (source.status === "rejected") continue;
+    for (const lead of source.value) {
+      if (scopedMemberId && assigned.get(lead.id) !== scopedMemberId) continue;
+      // The live sheet wins for editable fields, including explicitly cleared notes.
+      leads.set(lead.id, { ...leads.get(lead.id), ...lead });
+    }
+  }
+
+  const warnings: string[] = [];
+  if (sheet.status === "rejected") warnings.push("Google Sheets sync failed. Check the Apps Script deployment and secret.");
+  if (database.status === "rejected") warnings.push("The lead database is unavailable.");
+  if (local.status === "rejected") warnings.push("Development lead storage is unavailable.");
+  const assignees = team.status === "fulfilled" ? team.value
+    .filter((member) => member.active && member.role !== "EDITOR")
+    .map(({ id, name }) => ({ id, name })) : [];
+  const sheetIds = new Set(sheet.status === "fulfilled" ? sheet.value.map((lead) => lead.id) : []);
+
+  return NextResponse.json({
+    leads: [...leads.values()].sort((a, b) => {
+      const date = (lead: Lead) => Date.parse(lead.created_at || lead.submittedAt || "") || 0;
+      return date(b) - date(a);
+    }).map(lead => ({
+      ...lead,
+      assigneeId: isOwner ? assigned.get(lead.id) ?? null : undefined,
+      inSheet: isOwner && sheet.status === "fulfilled" && sheetsConfigured
+        ? sheetIds.has(lead.id) : undefined,
+    })),
+    canManage: isOwner,
+    assignedOnly: Boolean(scopedMemberId),
+    assignees,
+    canAssign: isOwner && isSupabaseConfigured && assignments.status === "fulfilled" && team.status === "fulfilled",
+    sheetStatus: sheetsConfigured ? (sheet.status === "fulfilled" ? "connected" : "error") : "not-configured",
+    warnings,
+  }, { headers: { "Cache-Control": "no-store" } });
 }
 
-// 1. GET: Fetch leads from Sheets, Supabase, and local store
-export async function GET(req: Request) {
+async function manageLead(id: string, body: { assigneeId?: unknown; pushToSheet?: unknown }) {
   try {
-    const session = await checkAdminAuth();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (!(await checkLeadsUnlocked())) {
-      return NextResponse.json({ error: 'LEADS_LOCKED' }, { status: 403 });
-    }
-
-    const { searchParams } = new URL(req.url);
-    const customSheetId = searchParams.get('sheetId');
-    const sheetId = customSheetId || process.env.GOOGLE_SHEET_ID || process.env.GOOGLE_SHEET_URL || '';
-    const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL || '';
-
-    const leadsMap = new Map<string, any>();
-
-    // 1. Load local persistent leads first
-    const localLeads = getLocalLeads();
-    for (const l of localLeads) {
-      const key = l.id || `${l.phone}_${l.submittedAt}`;
-      leadsMap.set(key, l);
+    const local = readLocalLeads().find((lead) => lead.id === id);
+    const [database] = id.startsWith("sheet_") ? [] : await readDatabaseLeads(id);
+    if (body.pushToSheet === true) {
+      const lead = database ?? local;
+      if (!lead) return NextResponse.json({ error: "No website copy was found." }, { status: 404 });
+      await callGoogleSheets({ ...lead, action: "create" });
+      return NextResponse.json({ success: true });
     }
 
-    // 2. Fetch from Google Apps Script webhook
-    if (webhookUrl) {
-      try {
-        const scriptLeads = await fetchFromAppsScript(webhookUrl);
-        for (const sl of scriptLeads) {
-          const key = sl.id || `${sl.phone}_${sl.submittedAt}`;
-          if (!leadsMap.has(key)) {
-            leadsMap.set(key, sl);
-          }
-        }
-      } catch (scriptErr) {
-        console.warn('Apps Script leads fetch warning:', scriptErr);
+    const memberId = body.assigneeId;
+    if (memberId !== null && (typeof memberId !== "string" || !/^[0-9a-f-]{36}$/i.test(memberId))) {
+      return NextResponse.json({ error: "Choose a team member." }, { status: 400 });
+    }
+    if (!local && !database) {
+      const exists = isGoogleSheetsConfigured() && (await fetchFromAppsScript()).some((lead) => lead.id === id);
+      if (!exists) return NextResponse.json({ error: "Lead could not be found." }, { status: 404 });
+    }
+    if (memberId) {
+      const member = await getTeamMember(memberId);
+      if (!member?.active || member.role === "EDITOR") {
+        return NextResponse.json({ error: "Choose an active member with Leads access." }, { status: 400 });
       }
     }
-
-    // 3. Next try direct Google Sheet ID/URL
-    if (sheetId) {
-      try {
-        const sheetLeads = await fetchFromGoogleSheet(sheetId);
-        for (const sh of sheetLeads) {
-          const key = sh.id || `${sh.phone}_${sh.submittedAt}`;
-          if (!leadsMap.has(key)) {
-            leadsMap.set(key, sh);
-          }
-        }
-      } catch (sheetErr) {
-        console.warn('Google Sheet CSV fetch warning:', sheetErr);
-      }
-    }
-
-    // 4. Check Supabase 'leads' table if connected
-    if (isSupabaseConfigured) {
-      try {
-        const { data: dbLeads, error } = await supabaseAdmin
-          .from('leads')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (!error && Array.isArray(dbLeads)) {
-          for (const dbl of dbLeads) {
-            const key = dbl.id || `${dbl.phone}_${dbl.created_at}`;
-            if (!leadsMap.has(key)) {
-              leadsMap.set(key, {
-                id: dbl.id,
-                name: dbl.name,
-                phone: dbl.phone,
-                email: dbl.email,
-                leadType: dbl.lead_type,
-                interestedCollege: dbl.interested_college,
-                message: dbl.message,
-                status: dbl.status || 'New',
-                notes: dbl.notes || '',
-                submittedAt: dbl.created_at
-              });
-            }
-          }
-        }
-      } catch (dbErr) {
-        console.warn('Supabase leads fetch warning:', dbErr);
-      }
-    }
-
-    const combinedLeads = Array.from(leadsMap.values());
-
+    await setLeadAssignee(id, memberId);
+    return NextResponse.json({ success: true });
+  } catch (error) {
     return NextResponse.json({
-      leads: combinedLeads,
-      source: webhookUrl ? 'apps-script' : (sheetId ? 'google-sheets' : 'local-store'),
-      count: combinedLeads.length,
-      webhookConfigured: Boolean(webhookUrl)
-    });
-  } catch (error: any) {
-    console.error('Error in leads API (GET):', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+      error: error instanceof TeamError ? error.message : "Could not confirm the change. Refresh and retry.",
+    }, { status: error instanceof TeamError ? error.status : 502 });
   }
 }
 
-// 2. PATCH: Update a lead's status/notes (Sync Admin -> Sheets & Local)
-export async function PATCH(req: Request) {
-  try {
-    const session = await checkAdminAuth();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (!(await checkLeadsUnlocked())) {
-      return NextResponse.json({ error: 'LEADS_LOCKED' }, { status: 403 });
-    }
-
-    const body = await req.json();
-    const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
-
-    // Update local store
-    if (body.id) {
-      updateLocalLead(body.id, { status: body.status, notes: body.notes });
-    }
-
-    // Update Supabase if configured
-    if (isSupabaseConfigured && body.id) {
-      try {
-        await supabaseAdmin
-          .from('leads')
-          .update({ status: body.status, notes: body.notes })
-          .eq('id', body.id);
-      } catch (err) {
-        console.warn('Supabase lead update error:', err);
-      }
-    }
-
-    // Sync to Google Sheets if configured
-    if (webhookUrl) {
-      await updateGoogleSheetRow(webhookUrl, {
-        rowIndex: body.rowIndex,
-        id: body.id,
-        status: body.status,
-        notes: body.notes,
-      });
-    }
-
-    return NextResponse.json({ success: true, message: 'Lead updated successfully' });
-  } catch (error: any) {
-    console.error('Error in leads API (PATCH):', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+async function mutate(req: Request, action: "update" | "delete") {
+  const { user, denied } = await leadsAccess();
+  if (!user) return denied;
+  const isOwner = user.role === "SUPER_ADMIN";
+  if (!isOwner && action === "delete") {
+    return NextResponse.json({ error: "Only owners can delete leads." }, { status: 403 });
   }
+
+  const body = await req.json().catch(() => null);
+  if (typeof body?.id !== "string" || !body.id.trim()) {
+    return NextResponse.json({ error: "A lead ID is required." }, { status: 400 });
+  }
+
+  const id = body.id.trim();
+  if (body.assigneeId !== undefined || body.pushToSheet === true) {
+    if (!isOwner) return NextResponse.json({ error: "Only owners can assign or send leads to Sheets." }, { status: 403 });
+    if (action !== "update") return NextResponse.json({ error: "Invalid lead action." }, { status: 400 });
+    return manageLead(id, body);
+  }
+  if (user.role === "LEADS" && user.id && user.leadsScope === "assigned") {
+    try {
+      if (!(await listAssignedLeads(user.id)).has(id)) {
+        return NextResponse.json({ error: "This lead is outside your assigned leads." }, { status: 403 });
+      }
+    } catch {
+      return NextResponse.json({ error: "Could not check lead assignments." }, { status: 503 });
+    }
+  }
+  const updates: { status?: string; notes?: string } = {};
+  if (typeof body.status === "string") updates.status = body.status.slice(0, 100);
+  if (typeof body.notes === "string") updates.notes = body.notes.slice(0, 10000);
+  if (action === "update" && Object.keys(updates).length === 0) {
+    return NextResponse.json({ error: "Provide a status or notes to update." }, { status: 400 });
+  }
+
+  // Stop if the Sheet request fails so the dashboard cannot confirm an unsynced change.
+  let found = false;
+  if (isGoogleSheetsConfigured()) {
+    try {
+      const result = await callGoogleSheets(action === "update"
+        ? { action, id, ...updates }
+        : { action, id });
+      found = result.found === true;
+    } catch {
+      return NextResponse.json({ error: "Google Sheets could not confirm the change. Check sync and retry." }, { status: 502 });
+    }
+  }
+
+  try {
+    if (isSupabaseConfigured && !id.startsWith("sheet_")) {
+      const table = supabaseAdmin.from("leads");
+      const query = action === "update" ? table.update(updates) : table.delete();
+      const { data, error } = await query.eq("id", id).select("id");
+      if (error) throw new Error("Database write failed.");
+      found = Boolean(data?.length) || found;
+    }
+
+    const local = readLocalLeads();
+    if (local.some((lead) => lead.id === id)) {
+      writeLocalLeads(action === "update"
+        ? local.map((lead) => lead.id === id ? { ...lead, ...updates } : lead)
+        : local.filter((lead) => lead.id !== id));
+      found = true;
+    }
+  } catch {
+    return NextResponse.json({ error: "Lead storage could not confirm the change. Refresh and retry." }, { status: 502 });
+  }
+
+  if (!found && action === "update") {
+    return NextResponse.json({ error: "This lead could not be found. Refresh the list." }, { status: 404 });
+  }
+  if (action === "delete" && isSupabaseConfigured) {
+    try {
+      await setLeadAssignee(id, null);
+    } catch (error) {
+      if (!(error instanceof TeamError)) throw error;
+      // Access management may not be installed yet. Lead deletion still works.
+      console.warn("Could not clear the assignment for a deleted lead.");
+    }
+  }
+  return NextResponse.json({ success: true });
 }
 
-// 3. DELETE: Remove lead from Sheets & Local Store
-export async function DELETE(req: Request) {
-  try {
-    const session = await checkAdminAuth();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (!(await checkLeadsUnlocked())) {
-      return NextResponse.json({ error: 'LEADS_LOCKED' }, { status: 403 });
-    }
+export function PATCH(req: Request) {
+  return mutate(req, "update");
+}
 
-    const body = await req.json();
-    const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
-
-    if (body.id) {
-      deleteLocalLead(body.id);
-    }
-
-    if (isSupabaseConfigured && body.id) {
-      try {
-        await supabaseAdmin.from('leads').delete().eq('id', body.id);
-      } catch (err) {
-        console.warn('Supabase lead delete error:', err);
-      }
-    }
-
-    if (webhookUrl && (body.rowIndex || body.id)) {
-      await deleteGoogleSheetRow(webhookUrl, {
-        rowIndex: body.rowIndex,
-        id: body.id,
-      });
-    }
-
-    return NextResponse.json({ success: true, message: 'Lead deleted successfully' });
-  } catch (error: any) {
-    console.error('Error in leads API (DELETE):', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+export function DELETE(req: Request) {
+  return mutate(req, "delete");
 }

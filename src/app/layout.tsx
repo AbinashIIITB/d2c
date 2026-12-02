@@ -11,6 +11,7 @@ import type { NavbarContent } from "@/content/navbar";
 import type { FooterContent } from "@/content/footer";
 import type { FloatingContent } from "@/content/floating";
 import type { ModalsContent } from "@/content/modals";
+import type { ContactContent } from "@/content/contact";
 
 const sora = Sora({
   variable: "--font-sora",
@@ -101,18 +102,20 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { site, navbar, footer, floating, modals } = (await getContents([
+  const { site, navbar, footer, floating, modals, contact } = (await getContents([
     "site",
     "navbar",
     "footer",
     "floating",
     "modals",
+    "contact",
   ])) as {
     site: SiteContent;
     navbar: NavbarContent;
     footer: FooterContent;
     floating: FloatingContent;
     modals: ModalsContent;
+    contact: ContactContent;
   };
 
   const siteUrl = (site.siteUrl || siteDefaults.siteUrl).replace(/\/+$/, "");
@@ -158,7 +161,7 @@ export default async function RootLayout({
       <body className="min-h-full flex flex-col font-dm-sans bg-d2c-white text-d2c-text selection:bg-d2c-royal/30 selection:text-d2c-navy-dark">
         <SiteContentProvider site={site} modals={modals}>
           <GoogleAnalytics ids={site.analytics?.gaIds} enabled={site.analytics?.enabled !== false} />
-          <ConditionalLayout navbar={navbar} footer={footer} floating={floating}>
+          <ConditionalLayout navbar={navbar} footer={footer} floating={floating} contact={contact}>
             {children}
           </ConditionalLayout>
         </SiteContentProvider>

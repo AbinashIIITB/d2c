@@ -188,37 +188,6 @@ export const homeDefaults = {
     callbackLabel: 'Request Callback',
   },
 
-  welcomeModal: {
-    enabled: false,
-    autoOpenDelaySeconds: 3,
-    badge: 'SESSION 2026-27',
-    title: 'Get 1-on-1 Admission Guidance',
-    subtitle:
-      'Speak directly with senior academic counselors to check eligibility, fee structure, and seat availability.',
-    offerText: '⚡ Verified Seat Guidance | Transparent Process | 100% Genuine Guidance',
-    nameLabel: 'Your Full Name *',
-    namePlaceholder: 'e.g. Rahul Sharma',
-    phoneLabel: 'WhatsApp / Phone *',
-    phonePlaceholder: '10-digit number',
-    emailLabel: 'Email Address',
-    emailPlaceholder: 'yourname@gmail.com',
-    courseLabel: 'Interested Course *',
-    courseOptions: [
-      'B.Tech Computer Science & Engineering',
-      'B.Tech (Other Branches)',
-      'MBBS / BDS Medical',
-      'MBA / PGDM Management',
-      'BCA / MCA Computer Applications',
-      'BBA / Law / Pharmacy',
-    ],
-    buttonText: 'Request Free Counseling Call',
-    loadingText: 'Connecting with Counselor...',
-    footnote: '100% Confidential • Trusted Admission Guidance',
-    successTitle: 'Request Received!',
-    successTextBefore: 'Our chief admission counselor will call you shortly on',
-    successTextAfter: 'with seat availability and fee guidance.',
-    closeLabel: 'Close',
-  },
 };
 
 export type HomeContent = typeof homeDefaults;
