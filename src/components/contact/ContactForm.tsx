@@ -31,6 +31,10 @@ export function ContactForm({ form, compact = false }: {
       });
 
       if (!response.ok) throw new Error("Submission failed");
+      const receipt = await response.json();
+      if (receipt?.success !== true || typeof receipt.leadId !== "string" || !receipt.leadId.trim()) {
+        throw new Error("Missing lead confirmation");
+      }
 
       trackLeadSubmission({
         formType,

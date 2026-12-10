@@ -58,6 +58,20 @@ Open the Supabase SQL editor and run `supabase/migrations/20261117_cms.sql`. It 
 `site_content` and `site_content_versions` (RLS on, no public policies), extends `blogs` with SEO columns and
 creates `leads` if absent. The site works without it (defaults), but nothing can be saved until it is run.
 
+## Google Ads lead conversions
+
+The Contact page and welcome popup send the GA4 `generate_lead` event once the
+server confirms that the lead was saved. A visit to `/contact` is a page view.
+
+In the GA4 property linked to Google Ads, mark `generate_lead` as a key event.
+In Google Ads under **Goals → Conversions → Summary**, import that GA4 event as
+the lead conversion and retire the conversion action tied to a visit to
+`/contact`. If the goal is specifically for the Contact form, use a GA4 event
+derived from `generate_lead` with `form_type` set to `Contact Us Page Form` or
+`Welcome Contact Popup`, depending on which placements the goal should count.
+
+[Google Ads web conversion setup](https://support.google.com/google-ads/answer/16560108)
+
 ## Notes
 
 - Public write endpoints on `/api/colleges`, `/api/exams`, `/api/blogs` were removed; use `/api/admin/*`.
