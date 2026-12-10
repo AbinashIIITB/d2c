@@ -25,7 +25,8 @@ import {
   Layers,
   Eye,
   Radio,
-  FileText
+  FileText,
+  Send
 } from 'lucide-react';
 import { CircleLoader } from '@/components/admin/CircleLoader';
 
@@ -118,6 +119,10 @@ function LeadsPageInner() {
   const [sharingId, setSharingId] = useState<string | null>(null);
   const sharingLead = leads.find((lead) => lead.id === sharingId);
   const [sheetStatus, setSheetStatus] = useState('');
+  const [telegramConfigured, setTelegramConfigured] = useState(false);
+  const [showTelegramConfig, setShowTelegramConfig] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
+  const [telegramFeedback, setTelegramFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [syncWarning, setSyncWarning] = useState('');
   const [actionError, setActionError] = useState('');
   const [showConfig, setShowConfig] = useState(false);
@@ -157,6 +162,7 @@ function LeadsPageInner() {
       setAssignees(data.assignees);
       setLeads(data.leads);
       setSheetStatus(data.sheetStatus);
+      setTelegramConfigured(Boolean(data.telegramConfigured));
       setSyncWarning(data.warnings.join(' '));
       if (data.sheetStatus === 'connected') {
         setLastSynced(new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }));
@@ -220,6 +226,25 @@ function LeadsPageInner() {
     }
   };
   const changeLead = (lead: Lead, updates?: LeadChange) => changeLeads([lead], updates);
+
+  const testTelegramAlert = async () => {
+    if (testingTelegram) return;
+    setTestingTelegram(true);
+    setTelegramFeedback(null);
+    try {
+      const res = await fetch('/api/admin/leads/telegram-test', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not send Telegram test alert.');
+      setTelegramFeedback({ ok: true, text: 'Test alert sent to your Telegram!' });
+    } catch (error) {
+      setTelegramFeedback({
+        ok: false,
+        text: error instanceof Error ? error.message : 'Could not send Telegram test alert.',
+      });
+    } finally {
+      setTestingTelegram(false);
+    }
+  };
 
   const handleDeleteLead = (lead: Lead) => {
     if (window.confirm(`Delete the lead for ${lead.name || 'this student'}?`)) {
@@ -363,6 +388,17 @@ function LeadsPageInner() {
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
             Sheets Setup
           </button>}
+          {canManage && <button
+            onClick={() => setShowTelegramConfig(!showTelegramConfig)}
+            className={`border px-3.5 py-2 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 shadow-sm ${
+              telegramConfigured
+                ? 'bg-sky-50 hover:bg-sky-100 text-sky-900 border-sky-200'
+                : 'bg-white hover:bg-gray-50 text-d2c-navy border-gray-200'
+            }`}
+          >
+            <Send className="w-3.5 h-3.5 text-sky-600" />
+            Telegram Alerts
+          </button>}
 
           {canManage && <button
             onClick={exportCSV}
@@ -390,6 +426,43 @@ function LeadsPageInner() {
             <li>Paste the project’s <code>google-apps-script.js</code> into Extensions → Apps Script in your private spreadsheet.</li>
             <li>Add the spreadsheet ID, tab name, and shared secret in Script Properties, then deploy the script as a web app.</li>
             <li>Set <code>GOOGLE_SHEETS_WEBHOOK_URL</code> and <code>GOOGLE_SHEETS_WEBHOOK_SECRET</code> on the website server. Redeploy and click Sync Now.</li>
+          </ol>
+        </section>
+      )}
+      {canManage && showTelegramConfig && (
+        <section className="space-y-3 rounded-xl border border-sky-200 bg-white p-4 text-sm text-gray-700">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold text-d2c-navy">Instant Telegram Phone Alerts</h2>
+              <p className="text-xs text-gray-500">
+                Status: {telegramConfigured ? 'Connected (alerts sent automatically on every form submission)' : 'Not configured yet'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={testTelegramAlert}
+              disabled={testingTelegram || !telegramConfigured}
+              className="rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white transition-colors flex items-center gap-1.5"
+            >
+              {testingTelegram ? <CircleLoader size="xs" color="white" /> : <Send className="w-3.5 h-3.5" />}
+              Send Test Alert
+            </button>
+          </div>
+          {telegramFeedback && (
+            <p
+              role="status"
+              className={`rounded-lg px-3 py-2 text-xs font-medium ${
+                telegramFeedback.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'
+              }`}
+            >
+              {telegramFeedback.text}
+            </p>
+          )}
+          <ol className="list-decimal space-y-1 pl-5 text-xs text-gray-600">
+            <li>Open Telegram on your phone, search <code>@BotFather</code>, send <code>/newbot</code>, and copy the Bot Token.</li>
+            <li>Open your new bot in Telegram and tap <b>Start</b> (required so the bot can message you).</li>
+            <li>Message <code>@userinfobot</code> in Telegram to get your numeric Chat ID (or use a group ID if sending to a team group).</li>
+            <li>Set <code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code> in Vercel Environment Variables and redeploy.</li>
           </ol>
         </section>
       )}

@@ -24,6 +24,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 - [CMS and publishing setup](docs/CMS.md)
 - [Google Sheets sync, Apps Script, and team access](docs/GOOGLE_SHEETS.md)
+- [Telegram lead alerts setup](docs/TELEGRAM.md)
 
 To learn more about Next.js, take a look at the following resources:
 

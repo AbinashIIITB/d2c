@@ -5,6 +5,7 @@ import { callGoogleSheets, fetchFromAppsScript, isGoogleSheetsConfigured } from 
 import { readLocalLeads, writeLocalLeads, type Lead } from "@/lib/local-leads";
 import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { getTeamMember, listAssignedLeads, listTeamMembers, setLeadAssignee, TeamError } from "@/lib/team-store";
+import { isTelegramConfigured } from "@/lib/telegram";
 
 async function leadsAccess() {
   const user = await getAdminUser();
@@ -91,6 +92,7 @@ export async function GET() {
     assignees,
     canAssign: isOwner && isSupabaseConfigured && assignments.status === "fulfilled" && team.status === "fulfilled",
     sheetStatus: sheetsConfigured ? (sheet.status === "fulfilled" ? "connected" : "error") : "not-configured",
+    telegramConfigured: isOwner ? isTelegramConfigured() : undefined,
     warnings,
   }, { headers: { "Cache-Control": "no-store" } });
 }

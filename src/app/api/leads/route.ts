@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { callGoogleSheets, isGoogleSheetsConfigured } from "@/lib/google-sheets";
 import { readLocalLeads, writeLocalLeads, type Lead } from "@/lib/local-leads";
+import { isTelegramConfigured, sendTelegramLeadNotification } from "@/lib/telegram";
 
 function inferCategory(course: string, formType: string, message: string): string {
   const combined = `${course} ${formType} ${message}`.toLowerCase();
@@ -97,6 +98,14 @@ export async function POST(req: Request) {
   }
   if (!results.some((result) => result.status === "fulfilled")) {
     return NextResponse.json({ success: false, message: "Could not save your enquiry. Please try again." }, { status: 503 });
+  }
+
+  if (isTelegramConfigured()) {
+    try {
+      await sendTelegramLeadNotification(lead);
+    } catch (error) {
+      console.warn("Telegram notification failed for D2C lead.", id, error);
+    }
   }
 
   return NextResponse.json({ success: true, leadId: id, category });
