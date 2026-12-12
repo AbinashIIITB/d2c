@@ -6,13 +6,16 @@ import { CmsIcon } from "@/components/cms/CmsIcon";
 import { trackLeadSubmission } from "@/lib/gtag";
 import type { ContactContent } from "@/content/contact";
 
+const COURSE_OPTIONS = ["B.Tech", "MBA", "BBA", "BCA", "MCA", "MBBS", "Other"];
+const EMPTY_FORM = { name: "", email: "", phone: "", message: "", course: "" };
+
 export function ContactForm({ form, compact = false }: {
   form: ContactContent["form"];
   compact?: boolean;
 }) {
   const formType = compact ? "Welcome Contact Popup" : "Contact Us Page Form";
   const id = useId();
-  const [formData, setFormData] = useState({ name: "", email: "", phone: "", message: "" });
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -26,18 +29,24 @@ export function ContactForm({ form, compact = false }: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...formData,
+          course: formData.course || undefined,
           formType,
         }),
       });
 
       if (!response.ok) throw new Error("Submission failed");
+      const receipt = await response.json();
+      if (receipt?.success !== true || typeof receipt.leadId !== "string" || !receipt.leadId.trim()) {
+        throw new Error("Missing lead confirmation");
+      }
 
       trackLeadSubmission({
         formType,
+        course: formData.course || undefined,
       });
 
       setStatus("success");
-      setFormData({ name: "", email: "", phone: "", message: "" });
+      setFormData(EMPTY_FORM);
     } catch {
       setStatus("error");
     }
@@ -81,18 +90,37 @@ export function ContactForm({ form, compact = false }: {
           />
         </div>
       </div>
-      <div>
-        <label htmlFor={`${id}-email`} className="block text-sm font-semibold text-d2c-navy mb-2">{form.emailLabel}</label>
-        <input
-          type="email"
-          autoComplete="email"
-          maxLength={250}
-          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-d2c-royal focus:ring-2 focus:ring-d2c-royal/20 outline-none transition-all"
-          id={`${id}-email`}
-          value={formData.email}
-          onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-          placeholder={form.emailPlaceholder}
-        />
+      <div className={compact ? "grid sm:grid-cols-2 gap-4" : undefined}>
+        <div>
+          <label htmlFor={`${id}-email`} className="block text-sm font-semibold text-d2c-navy mb-2">{form.emailLabel}</label>
+          <input
+            type="email"
+            autoComplete="email"
+            maxLength={250}
+            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-d2c-royal focus:ring-2 focus:ring-d2c-royal/20 outline-none transition-all"
+            id={`${id}-email`}
+            value={formData.email}
+            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            placeholder={form.emailPlaceholder}
+          />
+        </div>
+        {compact && (
+          <div>
+            <label htmlFor={`${id}-course`} className="block text-sm font-semibold text-d2c-navy mb-2">
+              Course (optional)
+            </label>
+            <select
+              id={`${id}-course`}
+              name="course"
+              value={formData.course}
+              onChange={(e) => setFormData({ ...formData, course: e.target.value })}
+              className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white focus:border-d2c-royal focus:ring-2 focus:ring-d2c-royal/20 outline-none transition-all"
+            >
+              <option value="">Select a course</option>
+              {COURSE_OPTIONS.map((course) => <option key={course} value={course}>{course}</option>)}
+            </select>
+          </div>
+        )}
       </div>
       <div>
         <label htmlFor={`${id}-message`} className="block text-sm font-semibold text-d2c-navy mb-2">{form.messageLabel}</label>
