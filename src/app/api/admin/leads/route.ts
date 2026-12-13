@@ -4,7 +4,7 @@ import { checkLeadsUnlocked } from "@/lib/leads-lock";
 import { callGoogleSheets, fetchFromAppsScript, isGoogleSheetsConfigured } from "@/lib/google-sheets";
 import { readLocalLeads, writeLocalLeads, type Lead } from "@/lib/local-leads";
 import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
-import { getTeamMember, listAssignedLeads, listTeamMembers, setLeadAssignee, TeamError } from "@/lib/team-store";
+import { getTeamMember, isLeadAssignedTo, listAssignedLeads, listTeamMembers, setLeadAssignee, TeamError } from "@/lib/team-store";
 import { isTelegramConfigured } from "@/lib/telegram";
 
 async function leadsAccess() {
@@ -19,23 +19,35 @@ async function leadsAccess() {
 
 async function readDatabaseLeads(id?: string): Promise<Lead[]> {
   if (!isSupabaseConfigured) return [];
-  let query = supabaseAdmin.from("leads").select("*").order("created_at", { ascending: false });
-  if (id) query = query.eq("id", id);
-  const { data, error } = await query;
-  if (error) throw new Error("The lead database could not be read.");
-  return (data ?? []).map((lead) => ({
-    id: String(lead.id),
-    name: lead.name || "",
-    phone: lead.phone || "",
-    email: lead.email || "",
-    leadType: lead.lead_type || undefined,
-    interestedCollege: lead.interested_college || "",
-    message: lead.message || "",
-    status: lead.status || "New",
-    notes: lead.notes || "",
-    created_at: lead.created_at || undefined,
-    submittedAt: lead.created_at || undefined,
-  }));
+  const leads: Lead[] = [];
+  let after = "";
+  for (;;) {
+    let query = supabaseAdmin.from("leads")
+      .select("id,name,phone,email,lead_type,interested_college,message,status,notes,created_at")
+      .order("id").limit(500);
+    if (id) query = query.eq("id", id);
+    if (after) query = query.gt("id", after);
+    const { data, error } = await query;
+    if (error) throw new Error("The lead database could not be read.");
+    if (!data?.length) return leads;
+    for (const lead of data) {
+      leads.push({
+        id: String(lead.id),
+        name: lead.name || "",
+        phone: lead.phone || "",
+        email: lead.email || "",
+        leadType: lead.lead_type || undefined,
+        interestedCollege: lead.interested_college || "",
+        message: lead.message || "",
+        status: lead.status || "New",
+        notes: lead.notes || "",
+        created_at: lead.created_at || undefined,
+        submittedAt: lead.created_at || undefined,
+      });
+    }
+    if (id) return leads;
+    after = String(data[data.length - 1].id);
+  }
 }
 
 export async function GET() {
@@ -72,6 +84,9 @@ export async function GET() {
   if (sheet.status === "rejected") warnings.push("Google Sheets sync failed. Check the Apps Script deployment and secret.");
   if (database.status === "rejected") warnings.push("The lead database is unavailable.");
   if (local.status === "rejected") warnings.push("Development lead storage is unavailable.");
+  if (isOwner && (team.status === "rejected" || assignments.status === "rejected")) {
+    warnings.push("Counselor assignments are unavailable. Check Team access.");
+  }
   const assignees = team.status === "fulfilled" ? team.value
     .filter((member) => member.active && member.role !== "EDITOR")
     .map(({ id, name }) => ({ id, name })) : [];
@@ -152,7 +167,7 @@ async function mutate(req: Request, action: "update" | "delete") {
   }
   if (user.role === "LEADS" && user.id && user.leadsScope === "assigned") {
     try {
-      if (!(await listAssignedLeads(user.id)).has(id)) {
+      if (!(await isLeadAssignedTo(id, user.id))) {
         return NextResponse.json({ error: "This lead is outside your assigned leads." }, { status: 403 });
       }
     } catch {
