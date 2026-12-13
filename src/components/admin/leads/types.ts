@@ -1,6 +1,6 @@
 import type { Lead } from '@/lib/local-leads';
 
-export type AdminLead = Lead & { assigneeId?: string | null; inSheet?: boolean };
+export type AdminLead = Lead & { assigneeId?: string | null; inSheet?: boolean; sourcePath?: string };
 export type Counselor = { id: string; name: string };
 export type LeadChange = { status?: string; notes?: string; assigneeId?: string | null; pushToSheet?: true };
 

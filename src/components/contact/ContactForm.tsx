@@ -107,16 +107,17 @@ export function ContactForm({ form, compact = false }: {
         {compact && (
           <div>
             <label htmlFor={`${id}-course`} className="block text-sm font-semibold text-d2c-navy mb-2">
-              Course (optional)
+              Course (required)
             </label>
             <select
               id={`${id}-course`}
               name="course"
+              required
               value={formData.course}
               onChange={(e) => setFormData({ ...formData, course: e.target.value })}
               className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white focus:border-d2c-royal focus:ring-2 focus:ring-d2c-royal/20 outline-none transition-all"
             >
-              <option value="">Select a course</option>
+              <option value="" disabled>Select a course</option>
               {COURSE_OPTIONS.map((course) => <option key={course} value={course}>{course}</option>)}
             </select>
           </div>
