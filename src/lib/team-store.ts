@@ -64,11 +64,26 @@ export async function listTeamMembers() {
 
 export async function listAssignedLeads(memberId?: string) {
   checkDatabase();
-  let query = supabaseAdmin.from("d2c_lead_assignments").select("lead_id,member_id");
-  if (memberId) query = query.eq("member_id", memberId);
-  const { data, error } = await query;
+  const assignments = new Map<string, string>();
+  let after = "";
+  for (;;) {
+    let query = supabaseAdmin.from("d2c_lead_assignments").select("lead_id,member_id").order("lead_id").limit(500);
+    if (memberId) query = query.eq("member_id", memberId);
+    if (after) query = query.gt("lead_id", after);
+    const { data, error } = await query;
+    checkDatabase(error);
+    if (!data?.length) return assignments;
+    for (const row of data) assignments.set(row.lead_id, row.member_id);
+    after = data[data.length - 1].lead_id;
+  }
+}
+
+export async function isLeadAssignedTo(leadId: string, memberId: string) {
+  checkDatabase();
+  const { data, error } = await supabaseAdmin.from("d2c_lead_assignments")
+    .select("lead_id").eq("lead_id", leadId).eq("member_id", memberId).maybeSingle();
   checkDatabase(error);
-  return new Map((data ?? []).map(row => [String(row.lead_id), String(row.member_id)]));
+  return Boolean(data);
 }
 
 export async function setLeadAssignee(leadId: string, memberId: string | null) {

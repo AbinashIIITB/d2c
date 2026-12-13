@@ -3,12 +3,14 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { ShareLeadDialog } from '@/components/admin/ShareLeadDialog';
+import { LeadDetails } from '@/components/admin/leads/LeadDetails';
+import { dateInIndia, displayLeadDate, leadCourse, leadDay, LEAD_STATUSES as STATUS_OPTIONS,
+  type AdminLead as Lead, type Counselor, type LeadChange } from '@/components/admin/leads/types';
 import { LeadsGate } from '@/components/admin/LeadsGate';
 import { 
   Users, 
   Phone, 
   Mail, 
-  MessageSquare, 
   Download, 
   Search, 
   RefreshCw, 
@@ -16,56 +18,16 @@ import {
   Edit3,
   Share2,
   FileSpreadsheet, 
-  Calendar, 
   Clock,
-  GraduationCap,
-  Briefcase,
-  Stethoscope,
-  PhoneCall,
-  Layers,
   Eye,
   Radio,
-  FileText,
   Send
 } from 'lucide-react';
 import { CircleLoader } from '@/components/admin/CircleLoader';
 
-interface Lead {
-  id: string;
-  name: string;
-  phone: string;
-  email?: string;
-  course?: string;
-  category?: string;
-  interestedCollege?: string;
-  college?: string;
-  exam?: string;
-  leadType?: string;
-  formType?: string;
-  message?: string;
-  status?: string;
-  notes?: string;
-  created_at?: string;
-  submittedAt?: string;
-  assigneeId?: string | null;
-  inSheet?: boolean;
-}
-
-const leadDateFormat = new Intl.DateTimeFormat('en-IN', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Asia/Kolkata',
-});
-
-function displayLeadDate(lead: Lead) {
-  const date = lead.submittedAt || lead.created_at;
-  if (!date) return 'Recent';
-  return /^\d{4}-\d{2}-\d{2}T/.test(date) && Number.isFinite(Date.parse(date))
-    ? leadDateFormat.format(new Date(date))
-    : date;
-}
-
 function parseCategory(lead: Lead): string {
+  const course = leadCourse(lead).toUpperCase();
+  if (['BBA', 'BCA', 'MCA', 'OTHER'].includes(course)) return course === 'OTHER' ? 'Other' : course;
   if (lead.category) return lead.category;
   const combined = `${lead.course || ''} ${lead.leadType || ''} ${lead.formType || ''} ${lead.message || ''}`.toLowerCase();
   if (combined.includes('b.tech') || combined.includes('btech') || combined.includes('engineering') || combined.includes('cse') || combined.includes('wbjee')) {
@@ -89,16 +51,8 @@ function parseCategory(lead: Lead): string {
   return 'General Enquiry';
 }
 
-const STATUS_OPTIONS = [
-  { value: 'New', label: 'New', color: 'bg-amber-50 text-amber-800 border-amber-200' },
-  { value: 'Contacted', label: 'Contacted', color: 'bg-blue-50 text-blue-800 border-blue-200' },
-  { value: 'Counseling Scheduled', label: 'Counseling Scheduled', color: 'bg-purple-50 text-purple-800 border-purple-200' },
-  { value: 'Converted', label: 'Converted', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  { value: 'Not Interested', label: 'Not Interested', color: 'bg-rose-50 text-rose-800 border-rose-200' },
-];
-
 const PAGE_SIZE = 50;
-type LeadChange = { status?: string; notes?: string; assigneeId?: string | null; pushToSheet?: true };
+const filterInput = 'block w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm font-normal outline-none focus:border-d2c-royal';
 
 function LeadsPageInner() {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -107,6 +61,10 @@ function LeadsPageInner() {
   const [search, setSearch] = useState('');
   const [selectedCategoryTab, setSelectedCategoryTab] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
+  const [counselorFilter, setCounselorFilter] = useState('');
+  const [sheetFilter, setSheetFilter] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [actionNotice, setActionNotice] = useState('');
@@ -115,7 +73,7 @@ function LeadsPageInner() {
   const [canManage, setCanManage] = useState(false);
   const [canAssign, setCanAssign] = useState(false);
   const [assignedOnly, setAssignedOnly] = useState(false);
-  const [assignees, setAssignees] = useState<{ id: string; name: string }[]>([]);
+  const [assignees, setAssignees] = useState<Counselor[]>([]);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const sharingLead = leads.find((lead) => lead.id === sharingId);
   const [sheetStatus, setSheetStatus] = useState('');
@@ -129,8 +87,6 @@ function LeadsPageInner() {
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const selectedLeadModal = leads.find((lead) => lead.id === selectedLeadId);
 
-  const [activeEditingNoteId, setActiveEditingNoteId] = useState<string | null>(null);
-  const [noteDraft, setNoteDraft] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const fetching = useRef(false);
   const revision = useRef(0);
@@ -189,7 +145,7 @@ function LeadsPageInner() {
   }, [autoSync, fetchLeads, updatingId]);
 
   const changeLeads = async (targets: Lead[], updates?: LeadChange) => {
-    if (updatingId || !targets.length) return;
+    if (updatingId || !targets.length) return false;
     setUpdatingId(targets[0].id);
     setActionError('');
     setActionNotice('');
@@ -213,14 +169,19 @@ function LeadsPageInner() {
           setLeads(prev => prev.filter(l => l.id !== lead.id));
           if (selectedLeadId === lead.id) setSelectedLeadId(null);
         }
-        if (updates?.notes !== undefined) setActiveEditingNoteId(null);
         setCheckedIds(ids => ids.filter(id => id !== lead.id));
         changed += 1;
       }
       if (targets.length > 1) setActionNotice(`${updates ? 'Updated' : 'Deleted'} ${changed} leads.`);
+      else if (updates?.assigneeId !== undefined) setActionNotice(updates.assigneeId ? 'Counselor assigned.' : 'Counselor unassigned.');
+      else if (updates?.notes !== undefined) setActionNotice('Counselor notes saved.');
+      else if (updates?.status) setActionNotice('Status updated.');
+      else if (updates?.pushToSheet) setActionNotice('Lead sent to Google Sheets.');
+      return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not save the change.';
       setActionError(changed ? `${changed} of ${targets.length} leads changed. ${message}` : message);
+      return false;
     } finally {
       setUpdatingId(null);
     }
@@ -252,54 +213,55 @@ function LeadsPageInner() {
     }
   };
 
-  // Category counts
-  const categoryCounts = useMemo(() => {
-    const counts = {
-      ALL: leads.length,
-      'B.Tech': 0,
-      'MBA': 0,
-      'Medical / MBBS': 0,
-      'College Query': 0,
-      'Callback': 0,
-      'Exam Query': 0,
-      'General Enquiry': 0
-    };
-
-    leads.forEach(l => {
-      const cat = parseCategory(l);
-      if (counts[cat as keyof typeof counts] !== undefined) {
-        counts[cat as keyof typeof counts]++;
-      } else {
-        counts['General Enquiry']++;
-      }
-    });
-
+  // Lead totals reflect the records the API allows this account to see.
+  const today = dateInIndia(new Date());
+  const weekStart = dateInIndia(new Date(Date.now() - 6 * 86400000));
+  const overview = useMemo(() => {
+    const counts = { today: 0, week: 0, unassigned: 0, missing: 0, withNotes: 0 };
+    for (const lead of leads) {
+      const day = leadDay(lead);
+      if (day === today) counts.today++;
+      if (day >= weekStart && day <= today) counts.week++;
+      if (!lead.assigneeId) counts.unassigned++;
+      if (lead.inSheet === false) counts.missing++;
+      if (lead.notes?.trim()) counts.withNotes++;
+    }
     return counts;
-  }, [leads]);
+  }, [leads, today, weekStart]);
 
-  // Filtered Leads
+  const categories = useMemo(() => [...new Set(leads.map(parseCategory))].sort(), [leads]);
+  const statuses = [...new Set([...STATUS_OPTIONS.map(option => option.value), ...leads.map(lead => lead.status || 'New')])];
+
   const filtered = useMemo(() => {
-    return leads.filter((lead) => {
-      const cat = parseCategory(lead);
-      const matchesCategory = selectedCategoryTab === 'ALL' || cat === selectedCategoryTab;
-      const matchesStatus = filterStatus === 'ALL' || lead.status === filterStatus;
+    const query = search.trim().toLowerCase();
+    return leads.filter(lead => {
+      if (selectedCategoryTab !== 'ALL' && parseCategory(lead) !== selectedCategoryTab) return false;
+      if (filterStatus !== 'ALL' && (lead.status || 'New') !== filterStatus) return false;
+      if (counselorFilter === 'unassigned' && lead.assigneeId) return false;
+      if (counselorFilter && counselorFilter !== 'unassigned' && lead.assigneeId !== counselorFilter) return false;
+      if (sheetFilter && lead.inSheet !== (sheetFilter === 'synced')) return false;
 
-      const q = search.toLowerCase();
-      const matchesSearch = 
-        !q ||
-        (lead.name || '').toLowerCase().includes(q) ||
-        (lead.phone || '').toLowerCase().includes(q) ||
-        (lead.email || '').toLowerCase().includes(q) ||
-        (lead.course || '').toLowerCase().includes(q) ||
-        (lead.interestedCollege || '').toLowerCase().includes(q) ||
-        (lead.message || '').toLowerCase().includes(q) ||
-        (lead.notes || '').toLowerCase().includes(q);
+      if (fromDate || toDate) {
+        const day = leadDay(lead);
+        if (!day || (fromDate && day < fromDate) || (toDate && day > toDate)) return false;
+      }
 
-      return matchesCategory && matchesStatus && matchesSearch;
+      return !query || [lead.name, lead.phone, lead.email, leadCourse(lead), lead.interestedCollege,
+        lead.leadType, lead.formType, lead.message, lead.notes].some(value => value?.toLowerCase().includes(query));
     });
-  }, [leads, selectedCategoryTab, filterStatus, search]);
+  }, [leads, selectedCategoryTab, filterStatus, counselorFilter, sheetFilter, fromDate, toDate, search]);
 
-  const selectablePage = `${search}\n${selectedCategoryTab}\n${filterStatus}`;
+  const resetFilters = () => {
+    setSearch('');
+    setSelectedCategoryTab('ALL');
+    setFilterStatus('ALL');
+    setCounselorFilter('');
+    setSheetFilter('');
+    setFromDate('');
+    setToDate('');
+  };
+
+  const selectablePage = `${search}\n${selectedCategoryTab}\n${filterStatus}\n${counselorFilter}\n${sheetFilter}\n${fromDate}\n${toDate}`;
   const [selectionPage, setSelectionPage] = useState(selectablePage);
   if (selectionPage !== selectablePage) {
     setSelectionPage(selectablePage);
@@ -314,11 +276,11 @@ function LeadsPageInner() {
 
   const exportCSV = () => {
     if (filtered.length === 0) return;
-    const headers = ['ID', 'Student Name', 'Phone', 'Email', 'Form Category', 'Course', 'Interested College', 'Lead Type', 'Status', 'Counselor Notes', 'Submitted At', 'Full Message'];
+    const headers = ['ID', 'Student Name', 'Phone', 'Email', 'Form Category', 'Course', 'Interested College', 'Lead Type', 'Status', 'Assigned Counselor', 'Counselor Notes', 'Submitted At', 'Full Message'];
     const rows = filtered.map(lead => [
-      lead.id, lead.name, lead.phone, lead.email, parseCategory(lead), lead.course,
+      lead.id, lead.name, lead.phone, lead.email, parseCategory(lead), leadCourse(lead),
       lead.interestedCollege || lead.college, lead.formType || lead.leadType,
-      lead.status, lead.notes, lead.created_at || lead.submittedAt, lead.message,
+      lead.status, assignees.find(member => member.id === lead.assigneeId)?.name, lead.notes, lead.created_at || lead.submittedAt, lead.message,
     ]);
     const csv = [headers, ...rows].map(row => row.map(value => {
       const text = String(value ?? '');
@@ -347,7 +309,7 @@ function LeadsPageInner() {
             </div>
             <div>
               <h1 className="text-2xl md:text-3xl font-sora font-bold text-d2c-navy">
-                Form Submissions & Student Leads
+                Leads workspace
               </h1>
               <p className="text-xs text-gray-500 mt-0.5">
                 {assignedOnly ? 'Leads assigned to you' : 'Website enquiries and Google Sheets leads'}
@@ -418,7 +380,7 @@ function LeadsPageInner() {
         </p>
       )}
       {syncWarning && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{syncWarning}</p>}
-      {actionError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{actionError}</p>}
+      {actionError && !selectedLeadModal && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{actionError}</p>}
       {canManage && showConfig && (
         <section className="space-y-2 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700">
           <h2 className="font-semibold text-d2c-navy">Connect Google Sheets</h2>
@@ -468,146 +430,74 @@ function LeadsPageInner() {
       )}
 
       {/* QUICK STATS CARDS: CATEGORIZED LISTINGS */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <button
-          type="button"
-          onClick={() => setSelectedCategoryTab('ALL')}
-          className={`p-4 rounded-2xl border text-left transition-all ${
-            selectedCategoryTab === 'ALL'
-              ? 'bg-d2c-navy text-white border-d2c-navy shadow-md ring-2 ring-d2c-royal/20'
-              : 'bg-white text-gray-700 border-gray-200 hover:border-d2c-royal/40'
-          }`}
-        >
-          <div className="text-[11px] font-bold uppercase tracking-wider opacity-70">All Forms</div>
-          <div className="text-2xl font-bold font-sora mt-1">{categoryCounts.ALL}</div>
-          <div className="text-[10px] opacity-60 mt-0.5">Total responses</div>
-        </button>
+      <section aria-label="Lead overview" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        {[
+          { label: 'All leads', count: leads.length, select: resetFilters },
+          { label: 'Received today', count: overview.today, select: () => { resetFilters(); setFromDate(today); setToDate(today); } },
+          { label: 'Last 7 days', count: overview.week, select: () => { resetFilters(); setFromDate(weekStart); setToDate(today); } },
+          ...(canAssign ? [{ label: 'Unassigned', count: overview.unassigned, select: () => { resetFilters(); setCounselorFilter('unassigned'); } }] : []),
+          ...(canManage && sheetStatus === 'connected' ? [{ label: 'Missing from Sheets', count: overview.missing, select: () => { resetFilters(); setSheetFilter('missing'); } }] : []),
+        ].map(metric => (
+          <button type="button" key={metric.label} onClick={metric.select}
+            className="rounded-2xl border border-gray-200 bg-white p-4 text-left shadow-xs hover:border-d2c-royal focus-visible:ring-2 focus-visible:ring-d2c-royal">
+            <span className="block text-xs font-medium text-gray-600">{metric.label}</span>
+            <span className="mt-1 block font-sora text-2xl font-bold text-d2c-navy">{metric.count.toLocaleString('en-IN')}</span>
+          </button>
+        ))}
+      </section>
 
-        <button
-          type="button"
-          onClick={() => setSelectedCategoryTab('B.Tech')}
-          className={`p-4 rounded-2xl border text-left transition-all ${
-            selectedCategoryTab === 'B.Tech'
-              ? 'bg-purple-900 text-white border-purple-900 shadow-md ring-2 ring-purple-500/20'
-              : 'bg-white text-gray-700 border-gray-200 hover:border-purple-300'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-purple-600">B.Tech</span>
-            <GraduationCap className="w-4 h-4 text-purple-600" />
-          </div>
-          <div className="text-2xl font-bold font-sora mt-1 text-purple-900 group-hover:text-purple-700">
-            {categoryCounts['B.Tech']}
-          </div>
-          <div className="text-[10px] text-gray-500 mt-0.5">B.Tech Applications</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedCategoryTab('MBA')}
-          className={`p-4 rounded-2xl border text-left transition-all ${
-            selectedCategoryTab === 'MBA'
-              ? 'bg-blue-900 text-white border-blue-900 shadow-md ring-2 ring-blue-500/20'
-              : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600">MBA</span>
-            <Briefcase className="w-4 h-4 text-blue-600" />
-          </div>
-          <div className="text-2xl font-bold font-sora mt-1 text-blue-900">
-            {categoryCounts['MBA']}
-          </div>
-          <div className="text-[10px] text-gray-500 mt-0.5">MBA / PGDM Seats</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedCategoryTab('Medical / MBBS')}
-          className={`p-4 rounded-2xl border text-left transition-all ${
-            selectedCategoryTab === 'Medical / MBBS'
-              ? 'bg-emerald-900 text-white border-emerald-900 shadow-md ring-2 ring-emerald-500/20'
-              : 'bg-white text-gray-700 border-gray-200 hover:border-emerald-300'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">MBBS</span>
-            <Stethoscope className="w-4 h-4 text-emerald-600" />
-          </div>
-          <div className="text-2xl font-bold font-sora mt-1 text-emerald-900">
-            {categoryCounts['Medical / MBBS']}
-          </div>
-          <div className="text-[10px] text-gray-500 mt-0.5">Medical & NEET</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedCategoryTab('College Query')}
-          className={`p-4 rounded-2xl border text-left transition-all ${
-            selectedCategoryTab === 'College Query'
-              ? 'bg-amber-900 text-white border-amber-900 shadow-md ring-2 ring-amber-500/20'
-              : 'bg-white text-gray-700 border-gray-200 hover:border-amber-300'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600">College Forms</span>
-            <Layers className="w-4 h-4 text-amber-600" />
-          </div>
-          <div className="text-2xl font-bold font-sora mt-1 text-amber-900">
-            {categoryCounts['College Query']}
-          </div>
-          <div className="text-[10px] text-gray-500 mt-0.5">Specific College Forms</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedCategoryTab('Callback')}
-          className={`p-4 rounded-2xl border text-left transition-all ${
-            selectedCategoryTab === 'Callback'
-              ? 'bg-rose-900 text-white border-rose-900 shadow-md ring-2 ring-rose-500/20'
-              : 'bg-white text-gray-700 border-gray-200 hover:border-rose-300'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600">Callbacks</span>
-            <PhoneCall className="w-4 h-4 text-rose-600" />
-          </div>
-          <div className="text-2xl font-bold font-sora mt-1 text-rose-900">
-            {categoryCounts['Callback']}
-          </div>
-          <div className="text-[10px] text-gray-500 mt-0.5">Urgent Call Requests</div>
-        </button>
-      </div>
-
-      {/* FILTER & SEARCH BAR */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-gray-200 shadow-xs">
-        <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Search across ${selectedCategoryTab === 'ALL' ? 'all' : selectedCategoryTab} submissions by name, phone, course, college...`}
-            className="w-full pl-10 pr-4 py-2 text-sm rounded-xl border border-transparent hover:border-gray-200 focus:border-d2c-royal outline-none"
-          />
+      <section aria-label="Lead filters" className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-d2c-navy">{filtered.length} matching leads · {overview.withNotes} with notes overall</p>
+          <button type="button" onClick={resetFilters} className="text-sm font-semibold text-d2c-royal hover:underline">Clear filters</button>
         </div>
-
-        <div className="flex items-center gap-2 self-end sm:self-auto">
-          {/* Status Filter */}
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="text-xs px-3 py-2 rounded-xl border border-gray-200 bg-white font-medium text-gray-700 outline-none focus:border-d2c-royal"
-          >
-            <option value="ALL">All Statuses</option>
-            {STATUS_OPTIONS.map(s => (
-              <option key={s.value} value={s.value}>{s.label}</option>
-            ))}
-          </select>
+        <div className="relative">
+          <Search className="absolute top-3 left-3 size-4 text-gray-500" />
+          <input aria-label="Search leads" value={search} onChange={event => setSearch(event.target.value)}
+            placeholder="Search by name, phone, course, college or notes"
+            className="w-full rounded-lg border border-gray-200 py-2.5 pr-3 pl-9 text-sm outline-none focus:border-d2c-royal" />
         </div>
-      </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <label className="space-y-1 text-xs font-semibold">Category
+            <select className={filterInput} value={selectedCategoryTab} onChange={event => setSelectedCategoryTab(event.target.value)}>
+              <option value="ALL">All categories</option>
+              {categories.map(category => <option key={category}>{category}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs font-semibold">Status
+            <select className={filterInput} value={filterStatus} onChange={event => setFilterStatus(event.target.value)}>
+              <option value="ALL">All statuses</option>
+              {statuses.map(status => <option key={status}>{status}</option>)}
+            </select>
+          </label>
+          {canAssign && (
+            <label className="space-y-1 text-xs font-semibold">Counselor
+              <select aria-label="Counselor" className={filterInput} value={counselorFilter} onChange={event => setCounselorFilter(event.target.value)}>
+                <option value="">All counselors</option>
+                <option value="unassigned">Unassigned</option>
+                {assignees.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+              </select>
+            </label>
+          )}
+          {canManage && sheetStatus === 'connected' && (
+            <label className="space-y-1 text-xs font-semibold">Google Sheets
+              <select className={filterInput} value={sheetFilter} onChange={event => setSheetFilter(event.target.value)}>
+                <option value="">All sources</option>
+                <option value="synced">In Google Sheets</option>
+                <option value="missing">Missing from Sheets</option>
+              </select>
+            </label>
+          )}
+          <label className="space-y-1 text-xs font-semibold">From
+            <input className={filterInput} type="date" value={fromDate} max={toDate || undefined} onChange={event => setFromDate(event.target.value)} />
+          </label>
+          <label className="space-y-1 text-xs font-semibold">To
+            <input className={filterInput} type="date" value={toDate} min={fromDate || undefined} onChange={event => setToDate(event.target.value)} />
+          </label>
+        </div>
+      </section>
 
-      {actionNotice && <p role="status" className="text-sm text-emerald-700">{actionNotice}</p>}
+      {actionNotice && !selectedLeadModal && <p role="status" className="text-sm text-emerald-700">{actionNotice}</p>}
       {selectedLeads.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 text-xs">
           <span className="font-semibold">{selectedLeads.length} selected</span>
@@ -659,7 +549,7 @@ function LeadsPageInner() {
                 <th className="px-5 py-4">Student & Contact</th>
                 <th className="px-5 py-4">Dedicated Form / Course</th>
                 <th className="px-5 py-4">Target College / Context</th>
-                <th className="px-5 py-4">Status (2-Way Sync)</th>
+                <th className="px-5 py-4">Status</th>
                 <th className="px-5 py-4">Counselor Notes</th>
                 <th className="px-5 py-4">Submitted At</th>
                 <th className="px-5 py-4 text-right">Actions</th>
@@ -696,7 +586,6 @@ function LeadsPageInner() {
               ) : (
                 visibleLeads.map((lead) => {
                   const cat = parseCategory(lead);
-                  const isEditingNote = activeEditingNoteId === lead.id;
 
                   return (
                     <tr key={lead.id} className="hover:bg-gray-50/60 transition-colors">
@@ -753,7 +642,7 @@ function LeadsPageInner() {
                           </span>
                         </div>
                         <div className="text-xs font-bold text-gray-900 leading-snug">
-                          {lead.course || lead.formType || lead.leadType || 'Direct Admission'}
+                          {leadCourse(lead) || lead.formType || lead.leadType || 'Direct Admission'}
                         </div>
                         {canAssign && assignees.find(member => member.id === lead.assigneeId)?.name && (
                           <p className="mt-1 text-xs text-gray-500">{assignees.find(member => member.id === lead.assigneeId)?.name}</p>
@@ -782,54 +671,18 @@ function LeadsPageInner() {
                             STATUS_OPTIONS.find(s => s.value === (lead.status || 'New'))?.color || 'bg-gray-50'
                           }`}
                         >
-                          {STATUS_OPTIONS.map(s => (
-                            <option key={s.value} value={s.value}>{s.label}</option>
-                          ))}
+                          {statuses.map(status => <option key={status}>{status}</option>)}
                         </select>
                       </td>
 
                       {/* Counselor Notes */}
                       <td className="px-5 py-4 max-w-[220px]">
-                        {isEditingNote ? (
-                          <div className="space-y-1.5">
-                            <textarea
-                              rows={2}
-                              value={noteDraft}
-                              onChange={(e) => setNoteDraft(e.target.value)}
-                              className="w-full text-xs p-2 rounded-lg border border-d2c-royal outline-none"
-                              placeholder="Add counselor follow-up notes..."
-                            />
-                            <div className="flex items-center gap-1">
-                              <button
-                                disabled={updatingId !== null}
-                                onClick={() => void changeLead(lead, { notes: noteDraft })}
-                                className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold"
-                              >
-                                Save
-                              </button>
-                              <button
-                                onClick={() => setActiveEditingNoteId(null)}
-                                className="px-2 py-0.5 rounded bg-gray-200 text-gray-600 text-[10px]"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div
-                            onClick={() => {
-                              setActiveEditingNoteId(lead.id);
-                              setNoteDraft(lead.notes || '');
-                            }}
-                            className="group/note flex items-start justify-between gap-1 cursor-pointer hover:bg-gray-100/60 p-1 rounded-lg transition-colors"
-                            title="Click to edit notes"
-                          >
-                            <span className="text-xs text-gray-600 line-clamp-2 italic">
-                              {lead.notes || 'Add follow-up notes...'}
-                            </span>
-                            <Edit3 className="w-3 h-3 text-gray-400 group-hover/note:text-d2c-royal shrink-0 mt-0.5 opacity-0 group-hover/note:opacity-100 transition-opacity" />
-                          </div>
-                        )}
+                        <button type="button" onClick={() => { setSelectedLeadId(lead.id); setActionError(''); setActionNotice(''); }}
+                          className="flex w-full items-center gap-2 rounded-lg p-1.5 text-left text-xs text-gray-700 hover:bg-gray-100"
+                          aria-label={`Edit notes for ${lead.name || 'lead'}`}>
+                          <Edit3 className="size-3 shrink-0 text-d2c-royal" />
+                          <span className="line-clamp-2 whitespace-pre-wrap break-all">{lead.notes || 'Add notes'}</span>
+                        </button>
                       </td>
 
                       {/* Submitted At */}
@@ -845,9 +698,9 @@ function LeadsPageInner() {
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setSelectedLeadId(lead.id)}
+                            onClick={() => { setSelectedLeadId(lead.id); setActionError(''); setActionNotice(''); }}
                             className="p-1.5 text-gray-500 hover:text-d2c-royal hover:bg-blue-50 rounded-lg transition-colors"
-                            title="View Full Submission Details"
+                            title="View lead details" aria-label="View lead details"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
@@ -889,140 +742,14 @@ function LeadsPageInner() {
         </nav>
       )}
 
-      {/* LEAD DETAILS MODAL */}
       {selectedLeadModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 md:p-8 shadow-2xl border border-gray-200 space-y-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-100">
-                  {parseCategory(selectedLeadModal)}
-                </span>
-                <span className="text-xs text-gray-400">ID: {selectedLeadModal.id}</span>
-              </div>
-              <button
-                onClick={() => setSelectedLeadId(null)}
-                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div>
-              <h3 className="text-xl font-bold font-sora text-d2c-navy">
-                {selectedLeadModal.name || 'Prospective Student'}
-              </h3>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Submitted on {displayLeadDate(selectedLeadModal)}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 text-xs bg-gray-50 p-4 rounded-2xl border border-gray-200">
-              <div>
-                <span className="text-gray-400 block font-medium">Target Course:</span>
-                <span className="font-bold text-gray-900 text-sm">{selectedLeadModal.course || 'Not specified'}</span>
-              </div>
-              <div>
-                <span className="text-gray-400 block font-medium">Form Name:</span>
-                <span className="font-bold text-gray-900 text-sm">{selectedLeadModal.formType || selectedLeadModal.leadType || 'Direct Website Form'}</span>
-              </div>
-              <div>
-                <span className="text-gray-400 block font-medium">Target College:</span>
-                <span className="font-bold text-gray-900">{selectedLeadModal.interestedCollege || selectedLeadModal.college || 'General'}</span>
-              </div>
-              <div>
-                <span className="text-gray-400 block font-medium">Entrance Exam:</span>
-                <span className="font-bold text-gray-900">{selectedLeadModal.exam || 'N/A'}</span>
-              </div>
-            </div>
-
-            {canAssign && (
-              <label className="block space-y-1 text-sm font-semibold text-d2c-navy">
-                <span>Assigned counselor</span>
-                <select value={selectedLeadModal.assigneeId ?? ''} disabled={updatingId !== null}
-                  className="block w-full rounded-lg border border-gray-200 bg-white p-2 text-sm"
-                  onChange={(event) => void changeLead(selectedLeadModal, { assigneeId: event.target.value || null })}>
-                  <option value="">Unassigned</option>
-                  {selectedLeadModal.assigneeId && !assignees.some(a => a.id === selectedLeadModal.assigneeId) && (
-                    <option value={selectedLeadModal.assigneeId}>Inactive counselor</option>
-                  )}
-                  {assignees.map(assignee => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}
-                </select>
-              </label>
-            )}
-            {canManage && selectedLeadModal.inSheet === false && (
-              <button type="button" disabled={updatingId !== null}
-                className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-d2c-navy"
-                onClick={() => void changeLead(selectedLeadModal, { pushToSheet: true })}>
-                Send to Google Sheets
-              </button>
-            )}
-
-            {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
-
-            {/* Contact Actions */}
-            <div className="flex flex-wrap items-center gap-3">
-              <a
-                href={`tel:${selectedLeadModal.phone}`}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-d2c-royal hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
-              >
-                <Phone className="w-4 h-4" /> Call: {selectedLeadModal.phone}
-              </a>
-              {selectedLeadModal.phone && (
-                <a
-                  href={`https://wa.me/${selectedLeadModal.phone.replace(/[^0-9]/g, '')}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <MessageSquare className="w-4 h-4" /> Chat on WhatsApp
-                </a>
-              )}
-            </div>
-
-            {/* Message Body */}
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-                Submitted Message / Query:
-              </label>
-              <div className="p-4 bg-blue-50/50 rounded-2xl border border-blue-100 text-xs md:text-sm text-gray-800 leading-relaxed">
-                {selectedLeadModal.message || 'No specific text message submitted.'}
-              </div>
-            </div>
-
-            {/* Counselor Notes */}
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-                Counselor Follow-up Notes:
-              </label>
-              <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-700">
-                {selectedLeadModal.notes || 'No counselor notes recorded yet.'}
-              </div>
-            </div>
-
-            <div className="flex justify-between items-center pt-2 border-t border-gray-100">
-              {canManage && <button
-                type="button"
-                disabled={updatingId !== null}
-                onClick={() => handleDeleteLead(selectedLeadModal)}
-                className="text-xs text-rose-600 hover:underline flex items-center gap-1 font-semibold"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Delete this lead
-              </button>}
-              <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-d2c-royal"
-                onClick={() => { setSharingId(selectedLeadModal.id); setSelectedLeadId(null); }}>
-                <Share2 className="size-4" /> Share lead
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedLeadId(null)}
-                className="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+        <LeadDetails key={selectedLeadModal.id} lead={selectedLeadModal} category={parseCategory(selectedLeadModal)}
+          counselors={assignees} canAssign={canAssign} busy={updatingId !== null} error={actionError} notice={actionNotice}
+          onClose={() => setSelectedLeadId(null)}
+          onChange={updates => changeLead(selectedLeadModal, updates)}
+          onShare={() => { setSharingId(selectedLeadModal.id); setSelectedLeadId(null); }}
+          onDelete={canManage ? () => handleDeleteLead(selectedLeadModal) : undefined}
+        />
       )}
 
       {sharingLead && (
@@ -1033,6 +760,7 @@ function LeadsPageInner() {
           sharingLead.email && `Email: ${sharingLead.email}`,
           sharingLead.interestedCollege && `College: ${sharingLead.interestedCollege}`,
           `Status: ${sharingLead.status || 'New'}`,
+          leadCourse(sharingLead) && `Course: ${leadCourse(sharingLead)}`,
           `Submitted: ${displayLeadDate(sharingLead)}`,
           sharingLead.message && `Message: ${sharingLead.message}`,
         ].filter(Boolean).join('\n')} />
