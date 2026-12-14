@@ -10,7 +10,7 @@ let activeGaIds: string[] = GA_TRACKING_IDS;
 
 export const setGaIds = (ids: string[] | undefined) => {
   const clean = Array.from(new Set((ids || []).map((id) => String(id).trim()).filter(Boolean)));
-  activeGaIds = clean.length > 0 ? clean : GA_TRACKING_IDS;
+  activeGaIds = ids ? clean : GA_TRACKING_IDS;
 };
 
 // Declare global gtag function on window
@@ -50,14 +50,14 @@ export const pageview = (url: string, title?: string) => {
  * Generic event tracker
  */
 export const event = (action: string, params: Record<string, any> = {}) => {
-  if (!isGAAvailable()) return;
+  if (!isGAAvailable() || activeGaIds.length === 0) return;
 
   // Never track admin events
   if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
     return;
   }
 
-  window.gtag('event', action, params);
+  window.gtag('event', action, { ...params, send_to: activeGaIds });
 };
 
 /* ══════════════════════════════════════════════════════════════

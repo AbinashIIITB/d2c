@@ -1,5 +1,7 @@
 'use client';
 
+import { submitLead } from "@/lib/submit-lead";
+
 import { useState, useEffect } from 'react';
 import { 
   PhoneCall, 
@@ -85,6 +87,7 @@ export function IemEnquiryForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || submitted) return;
     setErrorMsg('');
 
     // Basic validation
@@ -120,15 +123,7 @@ export function IemEnquiryForm({
         submittedAt: new Date().toISOString()
       };
 
-      const res = await fetch('/api/leads', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      if (!res.ok) {
-        throw new Error('Failed to record enquiry. Please try again or call us directly.');
-      }
+      await submitLead(payload);
 
       setSubmitted(true);
     } catch (err: any) {

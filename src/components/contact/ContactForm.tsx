@@ -1,5 +1,6 @@
 "use client";
 
+import { submitLead } from "@/lib/submit-lead";
 import { useEffect, useId, useState } from "react";
 import { Send } from "lucide-react";
 import { CmsIcon } from "@/components/cms/CmsIcon";
@@ -24,21 +25,11 @@ export function ContactForm({ form, compact = false }: {
     setStatus("submitting");
 
     try {
-      const response = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...formData,
-          course: formData.course || undefined,
-          formType,
-        }),
+      await submitLead({
+        ...formData,
+        course: formData.course || undefined,
+        formType,
       });
-
-      if (!response.ok) throw new Error("Submission failed");
-      const receipt = await response.json();
-      if (receipt?.success !== true || typeof receipt.leadId !== "string" || !receipt.leadId.trim()) {
-        throw new Error("Missing lead confirmation");
-      }
 
       trackLeadSubmission({
         formType,

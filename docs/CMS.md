@@ -60,17 +60,24 @@ creates `leads` if absent. The site works without it (defaults), but nothing can
 
 ## Google Ads lead conversions
 
-The Contact page and welcome popup send the GA4 `generate_lead` event once the
-server confirms that the lead was saved. A visit to `/contact` is a page view.
+Public pages load Google Tag Manager container `GTM-5RDD5PM3`. The production
+site sends the **Submit lead form** website conversion (action ID
+`7939937693`) through the Google tag destination `AW-18543577334`. The existing
+GA4 lead event is still available for analytics.
 
-In the GA4 property linked to Google Ads, mark `generate_lead` as a key event.
-In Google Ads under **Goals → Conversions → Summary**, import that GA4 event as
-the lead conversion and retire the conversion action tied to a visit to
-`/contact`. If the goal is specifically for the Contact form, use a GA4 event
-derived from `generate_lead` with `form_type` set to `Contact Us Page Form` or
-`Welcome Contact Popup`, depending on which placements the goal should count.
+The admission forms share a submission helper. It sends the conversion after
+`/api/leads` returns a successful save and a lead ID. That ID is the Google Ads
+transaction ID. The conversion payload contains no form fields. Test and preview
+hosts are excluded from the Google Ads conversion event.
 
-[Google Ads web conversion setup](https://support.google.com/google-ads/answer/16560108)
+To verify in Tag Assistant, connect to the public website, open a form and submit
+a clearly labeled test enquiry. A successful CRM save should produce one Ads
+conversion hit with the same ID as the saved lead. Opening the page or receiving
+a failed response should produce zero. Use the direct Ads action as the primary
+campaign goal and keep page views and any GA4 import of the same lead out of
+that goal to avoid counting the same enquiry twice.
+
+[Google Ads transaction ID verification](https://support.google.com/google-ads/answer/6386790)
 
 ## Notes
 

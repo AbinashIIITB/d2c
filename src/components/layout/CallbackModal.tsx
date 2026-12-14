@@ -1,5 +1,6 @@
 "use client"
 
+import { submitLead } from "@/lib/submit-lead";
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, PhoneCall, MessageCircle } from "lucide-react"
@@ -21,23 +22,18 @@ export function CallbackModal({ isOpen, onClose, initialPhone = "" }: { isOpen: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (status !== "IDLE") return
     setStatus("SUBMITTING")
     
     try {
-      const response = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          formType: "Callback Request",
-          leadType: formData.course ? `${formData.course} Callback` : "Free Counselling",
-          course: formData.course,
-          name: formData.name,
-          phone: formData.phone,
-          message: `Free Counselling callback requested. Course: ${formData.course}`,
-        }),
+      await submitLead({
+        formType: "Callback Request",
+        leadType: formData.course ? `${formData.course} Callback` : "Free Counselling",
+        course: formData.course,
+        name: formData.name,
+        phone: formData.phone,
+        message: `Free Counselling callback requested. Course: ${formData.course}`,
       });
-      
-      if (!response.ok) throw new Error("Submission failed");
       
       trackLeadSubmission({
         formType: "Callback Request",
