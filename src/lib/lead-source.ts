@@ -4,7 +4,9 @@ function isSitePath(path: string): boolean {
   return path.length <= 2048 && /^\/(?!\/)[^\\?#\s]*$/.test(path);
 }
 
-export function submissionPath(request: Request): string | undefined {
+export function submissionPath(request: Request, clientPath?: unknown): string | undefined {
+  // The form records its current route even when the browser suppresses the referrer.
+  if (typeof clientPath === "string" && isSitePath(clientPath)) return clientPath;
   const referer = request.headers.get("referer");
   if (!referer) return;
 
@@ -24,6 +26,7 @@ export function addLeadSource(message: string, path?: string): string {
 }
 
 export function readLeadSource(message = ""): { message: string; sourcePath?: string } {
+  if (typeof message !== "string") return { message: "" };
   if (!message.startsWith(SOURCE_PREFIX)) return { message };
   const end = message.indexOf("\n");
   const path = message.slice(SOURCE_PREFIX.length, end === -1 ? undefined : end).trimEnd();

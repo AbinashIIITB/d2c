@@ -73,7 +73,7 @@ export async function POST(req: Request) {
   };
 
   const destinations: Promise<unknown>[] = [];
-  const storedLead = { ...lead, message: addLeadSource(lead.message || "", submissionPath(req)) };
+  const storedLead = { ...lead, message: addLeadSource(lead.message || "", submissionPath(req, fields.sourcePath)) };
   if (isSupabaseConfigured) {
     destinations.push((async () => {
       const { error } = await supabaseAdmin.from("leads").insert({

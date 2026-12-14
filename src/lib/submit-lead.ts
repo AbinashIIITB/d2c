@@ -6,7 +6,7 @@ export async function submitLead(fields: Record<string, unknown>) {
   const response = await fetch("/api/leads", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(fields),
+    body: JSON.stringify({ ...fields, sourcePath: window.location.pathname }),
   });
   const receipt = await response.json().catch(() => null);
   if (!response.ok || receipt?.success !== true || typeof receipt.leadId !== "string" || !receipt.leadId.trim()) {
