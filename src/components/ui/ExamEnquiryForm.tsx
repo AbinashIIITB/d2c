@@ -1,5 +1,6 @@
 "use client";
 
+import { submitLead } from "@/lib/submit-lead";
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,14 +27,12 @@ export function ExamEnquiryForm({ examName }: ExamEnquiryFormProps) {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isSubmitting || isSuccess) return;
         setIsSubmitting(true);
         setError('');
 
         try {
-            const response = await fetch('/api/leads', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            await submitLead({
                     name: formData.fullName,
                     phone: formData.phone,
                     email: formData.email,
@@ -43,12 +42,7 @@ export function ExamEnquiryForm({ examName }: ExamEnquiryFormProps) {
                     leadType: formData.course ? `${formData.course} Exam Query` : 'Exam Query',
                     message: `Interested in applying for ${examName}. Target Course: ${formData.course}`,
                     interestedCollege: examName,
-                }),
-            });
-
-            if (!response.ok) {
-                throw new Error('Failed to submit');
-            }
+                });
 
             trackLeadSubmission({
                 formType: 'Exam Query',

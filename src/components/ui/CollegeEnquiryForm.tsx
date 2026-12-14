@@ -1,5 +1,6 @@
 "use client";
 
+import { submitLead } from "@/lib/submit-lead";
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +27,7 @@ export function CollegeEnquiryForm({ collegeName }: CollegeEnquiryFormProps) {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isSubmitting || isSuccess) return;
         setIsSubmitting(true);
         setError('');
 
@@ -35,10 +37,7 @@ export function CollegeEnquiryForm({ collegeName }: CollegeEnquiryFormProps) {
             const firstName = nameParts[0] || '';
             const lastName = nameParts.slice(1).join(' ') || '';
 
-            const response = await fetch('/api/leads', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            await submitLead({
                     firstName,
                     lastName,
                     phone: formData.phone,
@@ -49,12 +48,7 @@ export function CollegeEnquiryForm({ collegeName }: CollegeEnquiryFormProps) {
                     message: `Interested in admission at ${collegeName}. Course: ${formData.course}`,
                     interestedCollege: collegeName,
                     college: collegeName,
-                }),
-            });
-
-            if (!response.ok) {
-                throw new Error('Failed to submit');
-            }
+                });
 
             trackLeadSubmission({
                 formType: 'College Enquiry Form',

@@ -1,5 +1,6 @@
 "use client"
 
+import { submitLead } from "@/lib/submit-lead";
 import { useRef, useState } from "react"
 import { motion, useInView } from "framer-motion"
 import { Send, Phone, MessageCircle } from "lucide-react"
@@ -16,22 +17,17 @@ export function MidPageContact({ content = homeDefaults.contact }: { content?: H
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (status !== "idle") return
     setStatus("submitting")
     
     try {
-      const response = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          formType: "Homepage Free Counseling",
-          leadType: "Free Counselling",
-          name: formData.name,
-          phone: formData.phone,
-          message: "Requested free counseling from Homepage mid-section.",
-        }),
+      await submitLead({
+        formType: "Homepage Free Counseling",
+        leadType: "Free Counselling",
+        name: formData.name,
+        phone: formData.phone,
+        message: "Requested free counseling from Homepage mid-section.",
       });
-      
-      if (!response.ok) throw new Error("Submission failed");
       
       trackLeadSubmission({
         formType: "Free Counselling",

@@ -4,17 +4,18 @@ import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { GA_TRACKING_IDS, setGaIds, pageview, trackWhatsAppClick, trackPhoneCall } from "@/lib/gtag";
+import { GOOGLE_ADS_TAG_ID } from "@/lib/google-ads";
 
 export function GoogleAnalytics({ ids = GA_TRACKING_IDS, enabled = true }: { ids?: string[]; enabled?: boolean }) {
   const pathname = usePathname();
   const gaIds = Array.from(new Set(ids.map((id) => String(id).trim()).filter(Boolean)));
   // Keep the page-view helper in sync with the CMS-configured IDs.
-  setGaIds(gaIds);
+  setGaIds(enabled ? gaIds : []);
   const initialLoadRef = useRef(true);
 
   // Track pageviews on client-side SPA route transitions (excluding /admin)
   useEffect(() => {
-    if (!pathname) return;
+    if (!enabled || !pathname) return;
 
     // Skip tracking for admin routes
     if (pathname.startsWith("/admin")) return;
@@ -27,10 +28,11 @@ export function GoogleAnalytics({ ids = GA_TRACKING_IDS, enabled = true }: { ids
     }
 
     pageview(pathname, typeof document !== "undefined" ? document.title : undefined);
-  }, [pathname]);
+  }, [enabled, pathname]);
 
   // Global Delegated Click Tracker for WhatsApp and Phone Calls across ANY page/component
   useEffect(() => {
+    if (!enabled) return;
     const handleGlobalClick = (e: MouseEvent) => {
       // Ignore clicks inside admin dashboard
       if (typeof window !== "undefined" && window.location.pathname.startsWith("/admin")) return;
@@ -73,15 +75,16 @@ export function GoogleAnalytics({ ids = GA_TRACKING_IDS, enabled = true }: { ids
     return () => {
       document.removeEventListener("click", handleGlobalClick, { capture: true });
     };
-  }, []);
+  }, [enabled]);
 
-  if (!enabled || gaIds.length === 0) return null;
+  if (pathname?.startsWith("/admin")) return null;
+  const destinations = enabled ? gaIds : [];
 
   return (
     <>
       <Script
         strategy="afterInteractive"
-        src={`https://www.googletagmanager.com/gtag/js?id=${gaIds[0]}`}
+        src={`https://www.googletagmanager.com/gtag/js?id=${GOOGLE_ADS_TAG_ID}`}
       />
       <Script
         id="google-analytics-init"
@@ -94,7 +97,8 @@ export function GoogleAnalytics({ ids = GA_TRACKING_IDS, enabled = true }: { ids
 
             // Only initialize tracking if not on an admin route
             if (!window.location.pathname.startsWith('/admin')) {
-              ${JSON.stringify(gaIds)}.forEach(function (id) {
+              gtag('config', '${GOOGLE_ADS_TAG_ID}');
+              ${JSON.stringify(destinations)}.forEach(function (id) {
                 gtag('config', id, {
                   page_path: window.location.pathname,
                   send_page_view: true

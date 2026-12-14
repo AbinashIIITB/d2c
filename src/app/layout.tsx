@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Sora, DM_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
+import { GoogleTagManagerFallback, GoogleTagManagerScript } from "@/components/analytics/GoogleTagManager";
 import { ConditionalLayout } from "@/components/layout/ConditionalLayout";
 import { SiteContentProvider } from "@/components/cms/SiteContentProvider";
 import { getContents } from "@/lib/cms/content";
@@ -152,6 +153,7 @@ export default async function RootLayout({
       className={`${sora.variable} ${dmSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <head>
+        <GoogleTagManagerScript />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -159,6 +161,7 @@ export default async function RootLayout({
         <JsonLd seo={site.seo} />
       </head>
       <body className="min-h-full flex flex-col font-dm-sans bg-d2c-white text-d2c-text selection:bg-d2c-royal/30 selection:text-d2c-navy-dark">
+        <GoogleTagManagerFallback />
         <SiteContentProvider site={site} modals={modals}>
           <GoogleAnalytics ids={site.analytics?.gaIds} enabled={site.analytics?.enabled !== false} />
           <ConditionalLayout navbar={navbar} footer={footer} floating={floating} contact={contact}>

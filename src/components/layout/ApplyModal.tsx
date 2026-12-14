@@ -1,5 +1,6 @@
 "use client"
 
+import { submitLead } from "@/lib/submit-lead";
 import { useState, useEffect } from "react"
 import { createPortal } from "react-dom"
 import { motion, AnimatePresence } from "framer-motion"
@@ -39,25 +40,20 @@ export function ApplyModal({ isOpen, onClose, context = "General" }: { isOpen: b
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (status !== "IDLE") return
     setStatus("SUBMITTING")
     
     try {
-      const response = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          formType: formData.course ? `${formData.course} Application` : "Apply Now Modal",
-          leadType: formData.course ? `${formData.course} Application` : "Application Form",
-          course: formData.course,
-          name: formData.name,
-          phone: formData.phone,
-          email: formData.email,
-          message: `Application context: ${context}. Course: ${formData.course}`,
-          interestedCollege: formData.selection || context
-        }),
+      await submitLead({
+        formType: formData.course ? `${formData.course} Application` : "Apply Now Modal",
+        leadType: formData.course ? `${formData.course} Application` : "Application Form",
+        course: formData.course,
+        name: formData.name,
+        phone: formData.phone,
+        email: formData.email,
+        message: `Application context: ${context}. Course: ${formData.course}`,
+        interestedCollege: formData.selection || context
       });
-      
-      if (!response.ok) throw new Error("Submission failed");
       
       trackLeadSubmission({
         formType: "Apply Now Modal",
