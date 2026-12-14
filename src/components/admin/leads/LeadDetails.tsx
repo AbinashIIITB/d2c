@@ -110,6 +110,14 @@ export function LeadDetails({ lead, category, counselors, canAssign, busy, error
               <h3 className="text-sm font-semibold text-d2c-navy">Enquiry details</h3>
               {lead.message && <p className="whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-3 text-sm text-gray-700">{lead.message}</p>}
               <dl className="grid grid-cols-2 gap-3 text-sm">
+                <div className="col-span-2 min-w-0">
+                  <dt className="text-xs font-medium text-gray-500">Submission page</dt>
+                  <dd className="break-all text-d2c-navy">
+                    {lead.sourcePath
+                      ? <a href={lead.sourcePath} target="_blank" rel="noreferrer" className="text-d2c-royal underline">{lead.sourcePath}</a>
+                      : "Unavailable"}
+                  </dd>
+                </div>
                 {details.map(([label, value]) => <div className="min-w-0" key={label}>
                   <dt className="text-xs font-medium text-gray-500">{label}</dt>
                   <dd className="break-words text-d2c-navy">{value}</dd>

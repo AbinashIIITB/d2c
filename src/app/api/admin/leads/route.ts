@@ -6,6 +6,7 @@ import { readLocalLeads, writeLocalLeads, type Lead } from "@/lib/local-leads";
 import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { getTeamMember, isLeadAssignedTo, listAssignedLeads, listTeamMembers, setLeadAssignee, TeamError } from "@/lib/team-store";
 import { isTelegramConfigured } from "@/lib/telegram";
+import { readLeadSource } from "@/lib/lead-source";
 
 async function leadsAccess() {
   const user = await getAdminUser();
@@ -69,14 +70,14 @@ export async function GET() {
     return NextResponse.json({ error: "Could not check lead assignments." }, { status: 503 });
   }
 
-  const leads = new Map<string, Lead>();
+  const leads = new Map<string, Lead & { sourcePath?: string }>();
   const assigned = assignments.status === "fulfilled" ? assignments.value : new Map<string, string>();
   for (const source of [local, database, sheet]) {
     if (source.status === "rejected") continue;
     for (const lead of source.value) {
       if (scopedMemberId && assigned.get(lead.id) !== scopedMemberId) continue;
       // The live sheet wins for editable fields, including explicitly cleared notes.
-      leads.set(lead.id, { ...leads.get(lead.id), ...lead });
+      leads.set(lead.id, { ...leads.get(lead.id), ...lead, ...readLeadSource(lead.message) });
     }
   }
 
