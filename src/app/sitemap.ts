@@ -65,7 +65,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
 
   // Custom SEO Pages created by SEO Analyst
-  const reservedSlugs = ['home', 'about', 'contact', 'mba', 'privacy', 'terms'];
+  const reservedSlugs = ['home', 'about', 'contact', 'mba', 'privacy', 'terms', 'thank-you'];
   const customPageRoutes = (pages || [])
     .filter((p: any) => p.slug && !reservedSlugs.includes(p.slug.toLowerCase()) && p.published !== false && p.includeInSitemap !== false)
     .map((p: any) => ({

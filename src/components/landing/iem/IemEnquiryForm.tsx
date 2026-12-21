@@ -1,6 +1,7 @@
 'use client';
 
 import { submitLead } from "@/lib/submit-lead";
+import { useRouter } from "next/navigation";
 
 import { useState, useEffect } from 'react';
 import { 
@@ -44,6 +45,7 @@ export function IemEnquiryForm({
   content = iemFormDefaults,
   showCourseSelector = false
 }: IemEnquiryFormProps) {
+  const router = useRouter();
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -126,6 +128,7 @@ export function IemEnquiryForm({
       await submitLead(payload);
 
       setSubmitted(true);
+      router.replace("/thank-you");
     } catch (err: any) {
       setErrorMsg(err.message || 'Network error while submitting enquiry. Please try again.');
     } finally {

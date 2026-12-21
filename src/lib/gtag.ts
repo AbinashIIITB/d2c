@@ -85,16 +85,20 @@ export const trackLeadSubmission = ({
 }: LeadEventParams) => {
   const currentUrl = sourceUrl || (typeof window !== 'undefined' ? window.location.href : '');
 
-  event('generate_lead', {
-    event_category: 'Leads & Inquiries',
-    event_label: collegeName || formType,
-    form_type: formType,
-    college_name: collegeName || 'General',
-    target_course: course || 'N/A',
-    preferred_location: preferredLocation || 'N/A',
-    page_url: currentUrl,
-    value: 1, // Standard conversion unit
-  });
+  try {
+    event('generate_lead', {
+      event_category: 'Leads & Inquiries',
+      event_label: collegeName || formType,
+      form_type: formType,
+      college_name: collegeName || 'General',
+      target_course: course || 'N/A',
+      preferred_location: preferredLocation || 'N/A',
+      page_url: currentUrl,
+      value: 1, // Standard conversion unit
+    });
+  } catch (error) {
+    console.warn('Unable to record the lead analytics event.', error);
+  }
 };
 
 /**

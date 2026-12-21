@@ -39,7 +39,7 @@ export function ConditionalLayout({
       <Footer content={footer} />
       <MobileBottomNav content={floating} />
       <FloatingActions content={floating} />
-      {pathname && !/^\/(contact|privacy|terms)(\/|$)/.test(pathname) && (
+      {pathname && !/^\/(contact|privacy|terms|thank-you)(\/|$)/.test(pathname) && (
         <ContactPopup key={pathname} form={contact.form} settings={contact.popup} />
       )}
     </PageTransitionProvider>

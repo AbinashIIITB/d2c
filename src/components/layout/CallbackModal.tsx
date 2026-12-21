@@ -1,6 +1,7 @@
 "use client"
 
 import { submitLead } from "@/lib/submit-lead";
+import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, PhoneCall, MessageCircle } from "lucide-react"
@@ -8,6 +9,7 @@ import { trackLeadSubmission } from "@/lib/gtag"
 import { useSiteContent, whatsappHref } from "@/components/cms/SiteContentProvider"
 
 export function CallbackModal({ isOpen, onClose, initialPhone = "" }: { isOpen: boolean, onClose: () => void, initialPhone?: string }) {
+  const router = useRouter();
   const { site, modals } = useSiteContent()
   const m = modals.callback
   const [formData, setFormData] = useState({ name: "", phone: initialPhone, course: "" })
@@ -41,11 +43,9 @@ export function CallbackModal({ isOpen, onClose, initialPhone = "" }: { isOpen: 
       });
 
       setStatus("SUCCESS")
-      setTimeout(() => {
-        setStatus("IDLE")
-        setFormData({ name: "", phone: "", course: "" })
-        onClose()
-      }, 3000)
+      setFormData({ name: "", phone: "", course: "" })
+      router.replace("/thank-you")
+      onClose()
     } catch (error) {
       console.error(error);
       setStatus("ERROR");

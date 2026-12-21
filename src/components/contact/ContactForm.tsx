@@ -1,7 +1,8 @@
 "use client";
 
 import { submitLead } from "@/lib/submit-lead";
-import { useEffect, useId, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
 import { Send } from "lucide-react";
 import { CmsIcon } from "@/components/cms/CmsIcon";
 import { trackLeadSubmission } from "@/lib/gtag";
@@ -14,6 +15,7 @@ export function ContactForm({ form, compact = false }: {
   form: ContactContent["form"];
   compact?: boolean;
 }) {
+  const router = useRouter();
   const formType = compact ? "Welcome Contact Popup" : "Contact Us Page Form";
   const id = useId();
   const [formData, setFormData] = useState(EMPTY_FORM);
@@ -38,16 +40,11 @@ export function ContactForm({ form, compact = false }: {
 
       setStatus("success");
       setFormData(EMPTY_FORM);
+      router.replace("/thank-you");
     } catch {
       setStatus("error");
     }
   };
-
-  useEffect(() => {
-    if (status !== "success" || compact) return;
-    const timer = window.setTimeout(() => setStatus("idle"), 5000);
-    return () => window.clearTimeout(timer);
-  }, [status, compact]);
 
   return (
     <form onSubmit={handleSubmit} className={compact ? "space-y-4" : "space-y-6"}>

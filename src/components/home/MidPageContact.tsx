@@ -1,6 +1,7 @@
 "use client"
 
 import { submitLead } from "@/lib/submit-lead";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react"
 import { motion, useInView } from "framer-motion"
 import { Send, Phone, MessageCircle } from "lucide-react"
@@ -9,6 +10,7 @@ import { trackLeadSubmission } from "@/lib/gtag"
 import { homeDefaults, type HomeContent } from "@/content/home.defaults"
 
 export function MidPageContact({ content = homeDefaults.contact }: { content?: HomeContent["contact"] } = {}) {
+  const router = useRouter();
   const ref = useRef(null)
   const isInView = useInView(ref, { once: true, margin: "-80px" })
 
@@ -35,7 +37,7 @@ export function MidPageContact({ content = homeDefaults.contact }: { content?: H
 
       setStatus("success")
       setFormData({ name: "", phone: "" })
-      setTimeout(() => setStatus("idle"), 5000)
+      router.replace("/thank-you")
     } catch (error) {
       console.error(error);
       setStatus("idle");
