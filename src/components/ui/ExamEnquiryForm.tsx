@@ -1,6 +1,7 @@
 "use client";
 
 import { submitLead } from "@/lib/submit-lead";
+import { useRouter } from "next/navigation";
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +14,7 @@ interface ExamEnquiryFormProps {
 }
 
 export function ExamEnquiryForm({ examName }: ExamEnquiryFormProps) {
+    const router = useRouter();
     const { modals } = useSiteContent();
     const m = modals.examEnquiry;
     const [formData, setFormData] = useState({
@@ -52,6 +54,7 @@ export function ExamEnquiryForm({ examName }: ExamEnquiryFormProps) {
 
             setIsSuccess(true);
             setFormData({ fullName: '', phone: '', email: '', course: '' });
+            router.replace("/thank-you");
         } catch {
             setError(m.errorMessage);
         } finally {

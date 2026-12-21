@@ -30,7 +30,7 @@ export async function generateStaticParams() {
     const pages = await getAllPages();
     // getAllPages() already leaves out the IEM landing pages (static routes own them).
     // Filter out core system pages that already have dedicated route files
-    const reservedRoutes = ['home', 'about', 'contact', 'mba', 'privacy', 'terms', 'admin', 'api', 'blog', 'colleges', 'exams', 'stories'];
+    const reservedRoutes = ['home', 'about', 'contact', 'mba', 'privacy', 'terms', 'thank-you', 'admin', 'api', 'blog', 'colleges', 'exams', 'stories'];
     return pages
       .filter(p => p.slug && !reservedRoutes.includes(p.slug.toLowerCase()))
       .map(p => ({ slug: p.slug }));

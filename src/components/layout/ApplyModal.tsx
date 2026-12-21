@@ -1,6 +1,7 @@
 "use client"
 
 import { submitLead } from "@/lib/submit-lead";
+import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react"
 import { createPortal } from "react-dom"
 import { motion, AnimatePresence } from "framer-motion"
@@ -9,6 +10,7 @@ import { trackLeadSubmission } from "@/lib/gtag"
 import { useSiteContent, whatsappHref } from "@/components/cms/SiteContentProvider"
 
 export function ApplyModal({ isOpen, onClose, context = "General" }: { isOpen: boolean, onClose: () => void, context?: string }) {
+  const router = useRouter();
   const { site, modals } = useSiteContent()
   const m = modals.apply
   const [formData, setFormData] = useState({ name: "", phone: "", email: "", selection: "", course: "" })
@@ -62,11 +64,8 @@ export function ApplyModal({ isOpen, onClose, context = "General" }: { isOpen: b
       });
 
       setStatus("SUCCESS")
-      setTimeout(() => {
-        setStatus("IDLE")
-        setFormData({ name: "", phone: "", email: "", selection: "", course: "" })
-        onClose()
-      }, 3000)
+      router.replace("/thank-you")
+      onClose()
     } catch (error) {
       console.error(error);
       setStatus("ERROR");
