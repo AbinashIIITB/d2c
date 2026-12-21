@@ -4,6 +4,8 @@ import { ArrowRight, CheckCircle2, Phone } from "lucide-react";
 import { getContent } from "@/lib/cms/content";
 import type { SiteContent } from "@/content/site";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Thank You | Direct2Campus",
   description: "Your admission enquiry has been received by Direct2Campus.",
