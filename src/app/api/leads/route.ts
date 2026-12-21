@@ -4,6 +4,7 @@ import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { callGoogleSheets, isGoogleSheetsConfigured } from "@/lib/google-sheets";
 import { readLocalLeads, writeLocalLeads, type Lead } from "@/lib/local-leads";
 import { isTelegramConfigured, sendTelegramLeadNotification } from "@/lib/telegram";
+import { addLeadSource, submissionPath } from "@/lib/lead-source";
 
 function inferCategory(course: string, formType: string, message: string): string {
   const combined = `${course} ${formType} ${message}`.toLowerCase();
@@ -45,6 +46,9 @@ export async function POST(req: Request) {
 
   const formType = value("formType") || value("leadType") || "Application Form";
   const course = value("course") || value("targetCourse");
+  if (formType === "Welcome Contact Popup" && !course) {
+    return NextResponse.json({ success: false, message: "Choose a course to continue." }, { status: 400 });
+  }
   const college = value("interestedCollege") || value("college");
   const message = value("message", 4000);
   const category = inferCategory(course, formType, message);
@@ -69,6 +73,7 @@ export async function POST(req: Request) {
   };
 
   const destinations: Promise<unknown>[] = [];
+  const storedLead = { ...lead, message: addLeadSource(lead.message || "", submissionPath(req, fields.sourcePath)) };
   if (isSupabaseConfigured) {
     destinations.push((async () => {
       const { error } = await supabaseAdmin.from("leads").insert({
@@ -78,7 +83,7 @@ export async function POST(req: Request) {
         email: lead.email,
         lead_type: formType,
         interested_college: college,
-        message: lead.message,
+        message: storedLead.message,
         status: lead.status,
         created_at: createdAt,
       });
@@ -86,10 +91,10 @@ export async function POST(req: Request) {
     })());
   }
   if (isGoogleSheetsConfigured()) {
-    destinations.push(callGoogleSheets({ ...lead, action: "create" }));
+    destinations.push(callGoogleSheets({ ...storedLead, action: "create" }));
   }
   if (destinations.length === 0 && process.env.NODE_ENV !== "production") {
-    destinations.push(Promise.resolve().then(() => writeLocalLeads([lead, ...readLocalLeads()])));
+    destinations.push(Promise.resolve().then(() => writeLocalLeads([storedLead, ...readLocalLeads()])));
   }
 
   const results = await Promise.allSettled(destinations);

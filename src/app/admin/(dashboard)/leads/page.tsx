@@ -247,7 +247,7 @@ function LeadsPageInner() {
       }
 
       return !query || [lead.name, lead.phone, lead.email, leadCourse(lead), lead.interestedCollege,
-        lead.leadType, lead.formType, lead.message, lead.notes].some(value => value?.toLowerCase().includes(query));
+        lead.leadType, lead.formType, lead.sourcePath, lead.message, lead.notes].some(value => value?.toLowerCase().includes(query));
     });
   }, [leads, selectedCategoryTab, filterStatus, counselorFilter, sheetFilter, fromDate, toDate, search]);
 
@@ -276,10 +276,10 @@ function LeadsPageInner() {
 
   const exportCSV = () => {
     if (filtered.length === 0) return;
-    const headers = ['ID', 'Student Name', 'Phone', 'Email', 'Form Category', 'Course', 'Interested College', 'Lead Type', 'Status', 'Assigned Counselor', 'Counselor Notes', 'Submitted At', 'Full Message'];
+    const headers = ['ID', 'Student Name', 'Phone', 'Email', 'Form Category', 'Course', 'Interested College', 'Lead Type', 'Submission Page', 'Status', 'Assigned Counselor', 'Counselor Notes', 'Submitted At', 'Full Message'];
     const rows = filtered.map(lead => [
       lead.id, lead.name, lead.phone, lead.email, parseCategory(lead), leadCourse(lead),
-      lead.interestedCollege || lead.college, lead.formType || lead.leadType,
+      lead.interestedCollege || lead.college, lead.formType || lead.leadType, lead.sourcePath,
       lead.status, assignees.find(member => member.id === lead.assigneeId)?.name, lead.notes, lead.created_at || lead.submittedAt, lead.message,
     ]);
     const csv = [headers, ...rows].map(row => row.map(value => {
@@ -454,7 +454,7 @@ function LeadsPageInner() {
         <div className="relative">
           <Search className="absolute top-3 left-3 size-4 text-gray-500" />
           <input aria-label="Search leads" value={search} onChange={event => setSearch(event.target.value)}
-            placeholder="Search by name, phone, course, college or notes"
+            placeholder="Search leads by name, phone, course, page or notes"
             className="w-full rounded-lg border border-gray-200 py-2.5 pr-3 pl-9 text-sm outline-none focus:border-d2c-royal" />
         </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -644,6 +644,12 @@ function LeadsPageInner() {
                         <div className="text-xs font-bold text-gray-900 leading-snug">
                           {leadCourse(lead) || lead.formType || lead.leadType || 'Direct Admission'}
                         </div>
+                        {lead.sourcePath && (
+                          <a href={lead.sourcePath} target="_blank" rel="noreferrer" title={lead.sourcePath}
+                            className="mt-1 block max-w-48 truncate text-xs text-d2c-royal hover:underline">
+                            {lead.sourcePath}
+                          </a>
+                        )}
                         {canAssign && assignees.find(member => member.id === lead.assigneeId)?.name && (
                           <p className="mt-1 text-xs text-gray-500">{assignees.find(member => member.id === lead.assigneeId)?.name}</p>
                         )}
