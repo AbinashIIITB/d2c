@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { callGoogleSheets, isGoogleSheetsConfigured } from "@/lib/google-sheets";
 import { readLocalLeads, writeLocalLeads, type Lead } from "@/lib/local-leads";
 import { isTelegramConfigured, sendTelegramLeadNotification } from "@/lib/telegram";
 import { addLeadSource, submissionPath } from "@/lib/lead-source";
+import { verifyLeadCaptcha } from "@/lib/lead-captcha";
 
 function inferCategory(course: string, formType: string, message: string): string {
   const combined = `${course} ${formType} ${message}`.toLowerCase();
@@ -49,10 +49,21 @@ export async function POST(req: Request) {
   if (formType === "Welcome Contact Popup" && !course) {
     return NextResponse.json({ success: false, message: "Choose a course to continue." }, { status: 400 });
   }
+  if (value("contactFax")) {
+    return NextResponse.json({ success: false, message: "Security check failed. Please try again." }, { status: 400 });
+  }
+  let id: string | null;
+  try {
+    id = verifyLeadCaptcha(fields.captchaToken, fields.captchaAnswer);
+  } catch {
+    return NextResponse.json({ success: false, message: "Security question unavailable. Please try again." }, { status: 503 });
+  }
+  if (!id) {
+    return NextResponse.json({ success: false, message: "Incorrect or expired security answer. Please answer the new question." }, { status: 400 });
+  }
   const college = value("interestedCollege") || value("college");
   const message = value("message", 4000);
   const category = inferCategory(course, formType, message);
-  const id = `lead_${randomUUID()}`;
   const createdAt = new Date().toISOString();
   const lead: Lead = {
     id,
@@ -94,7 +105,10 @@ export async function POST(req: Request) {
     destinations.push(callGoogleSheets({ ...storedLead, action: "create" }));
   }
   if (destinations.length === 0 && process.env.NODE_ENV !== "production") {
-    destinations.push(Promise.resolve().then(() => writeLocalLeads([storedLead, ...readLocalLeads()])));
+    destinations.push(Promise.resolve().then(() => {
+      const existing = readLocalLeads();
+      if (!existing.some((lead) => lead.id === id)) writeLocalLeads([storedLead, ...existing]);
+    }));
   }
 
   const results = await Promise.allSettled(destinations);

@@ -1,6 +1,7 @@
 'use client';
 
 import { submitLead } from "@/lib/submit-lead";
+import { LeadCaptcha } from "@/components/ui/LeadCaptcha";
 import { useRouter } from "next/navigation";
 
 import { useState, useEffect } from 'react';
@@ -87,7 +88,7 @@ export function IemEnquiryForm({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (loading || submitted) return;
     setErrorMsg('');
@@ -125,7 +126,7 @@ export function IemEnquiryForm({
         submittedAt: new Date().toISOString()
       };
 
-      await submitLead(payload);
+      await submitLead(payload, e.currentTarget);
 
       setSubmitted(true);
       router.replace("/thank-you");
@@ -401,6 +402,7 @@ export function IemEnquiryForm({
 
               {/* Submit Button */}
               <div className="pt-3">
+                <LeadCaptcha />
                 <button
                   type="submit"
                   disabled={loading}

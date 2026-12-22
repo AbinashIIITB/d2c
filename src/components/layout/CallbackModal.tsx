@@ -1,6 +1,7 @@
 "use client"
 
 import { submitLead } from "@/lib/submit-lead";
+import { LeadCaptcha } from "@/components/ui/LeadCaptcha";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
@@ -22,7 +23,7 @@ export function CallbackModal({ isOpen, onClose, initialPhone = "" }: { isOpen: 
     }
   }, [isOpen, initialPhone]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (status !== "IDLE") return
     setStatus("SUBMITTING")
@@ -35,7 +36,7 @@ export function CallbackModal({ isOpen, onClose, initialPhone = "" }: { isOpen: 
         name: formData.name,
         phone: formData.phone,
         message: `Free Counselling callback requested. Course: ${formData.course}`,
-      });
+      }, e.currentTarget);
       
       trackLeadSubmission({
         formType: "Callback Request",
@@ -133,6 +134,7 @@ export function CallbackModal({ isOpen, onClose, initialPhone = "" }: { isOpen: 
                     placeholder={m.phonePlaceholder}
                   />
                 </div>
+                <LeadCaptcha />
                 <button 
                   type="submit"
                   disabled={status === "SUBMITTING"}
