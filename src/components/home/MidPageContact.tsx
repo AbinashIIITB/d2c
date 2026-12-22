@@ -1,6 +1,7 @@
 "use client"
 
 import { submitLead } from "@/lib/submit-lead";
+import { LeadCaptcha } from "@/components/ui/LeadCaptcha";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react"
 import { motion, useInView } from "framer-motion"
@@ -17,7 +18,7 @@ export function MidPageContact({ content = homeDefaults.contact }: { content?: H
   const [formData, setFormData] = useState({ name: "", phone: "" })
   const [status, setStatus] = useState<"idle" | "submitting" | "success">("idle")
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (status !== "idle") return
     setStatus("submitting")
@@ -29,7 +30,7 @@ export function MidPageContact({ content = homeDefaults.contact }: { content?: H
         name: formData.name,
         phone: formData.phone,
         message: "Requested free counseling from Homepage mid-section.",
-      });
+      }, e.currentTarget);
       
       trackLeadSubmission({
         formType: "Free Counselling",
@@ -139,6 +140,7 @@ export function MidPageContact({ content = homeDefaults.contact }: { content?: H
                   />
                 </div>
 
+                <LeadCaptcha />
                 <button
                   type="submit"
                   disabled={status === "submitting" || status === "success"}

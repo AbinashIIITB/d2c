@@ -1,6 +1,7 @@
 "use client";
 
 import { submitLead } from "@/lib/submit-lead";
+import { LeadCaptcha } from "@/components/ui/LeadCaptcha";
 import { useRouter } from "next/navigation";
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -27,7 +28,7 @@ export function ExamEnquiryForm({ examName }: ExamEnquiryFormProps) {
     const [isSuccess, setIsSuccess] = useState(false);
     const [error, setError] = useState('');
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (isSubmitting || isSuccess) return;
         setIsSubmitting(true);
@@ -44,7 +45,7 @@ export function ExamEnquiryForm({ examName }: ExamEnquiryFormProps) {
                     leadType: formData.course ? `${formData.course} Exam Query` : 'Exam Query',
                     message: `Interested in applying for ${examName}. Target Course: ${formData.course}`,
                     interestedCollege: examName,
-                });
+                }, e.currentTarget);
 
             trackLeadSubmission({
                 formType: 'Exam Query',
@@ -124,6 +125,7 @@ export function ExamEnquiryForm({ examName }: ExamEnquiryFormProps) {
 
             {error && <p className="text-red-500 text-sm">{error}</p>}
 
+            <LeadCaptcha />
             <Button
                 type="submit"
                 disabled={isSubmitting}

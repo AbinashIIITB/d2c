@@ -1,6 +1,7 @@
 "use client"
 
 import { submitLead } from "@/lib/submit-lead";
+import { LeadCaptcha } from "@/components/ui/LeadCaptcha";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react"
 import { createPortal } from "react-dom"
@@ -40,7 +41,7 @@ export function ApplyModal({ isOpen, onClose, context = "General" }: { isOpen: b
     }
   }, [isOpen, context]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (status !== "IDLE") return
     setStatus("SUBMITTING")
@@ -55,7 +56,7 @@ export function ApplyModal({ isOpen, onClose, context = "General" }: { isOpen: b
         email: formData.email,
         message: `Application context: ${context}. Course: ${formData.course}`,
         interestedCollege: formData.selection || context
-      });
+      }, e.currentTarget);
       
       trackLeadSubmission({
         formType: "Apply Now Modal",
@@ -185,6 +186,7 @@ export function ApplyModal({ isOpen, onClose, context = "General" }: { isOpen: b
                     <ChevronDown className="absolute right-4 top-[38px] w-5 h-5 text-gray-400 pointer-events-none" />
                   </div>
                 </div>
+                <LeadCaptcha />
                 <button 
                   type="submit"
                   disabled={status === "SUBMITTING"}

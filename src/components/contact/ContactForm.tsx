@@ -1,6 +1,7 @@
 "use client";
 
 import { submitLead } from "@/lib/submit-lead";
+import { LeadCaptcha } from "@/components/ui/LeadCaptcha";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Send } from "lucide-react";
@@ -21,7 +22,7 @@ export function ContactForm({ form, compact = false }: {
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (status === "submitting" || status === "success") return;
     setStatus("submitting");
@@ -31,7 +32,7 @@ export function ContactForm({ form, compact = false }: {
         ...formData,
         course: formData.course || undefined,
         formType,
-      });
+      }, e.currentTarget);
 
       trackLeadSubmission({
         formType,
@@ -129,6 +130,7 @@ export function ContactForm({ form, compact = false }: {
       )}
       <span role="status" className="sr-only">{status === "success" ? form.successLabel : ""}</span>
 
+      <LeadCaptcha />
       <button
         type="submit"
         disabled={status === "submitting" || status === "success"}
